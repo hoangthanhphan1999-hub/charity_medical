@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}Doctor Management{% endblock %}
+{% block header_title %}Doctor Management{% endblock %}
+{% block header_subtitle %}Add, edit, and manage doctors{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1200px; margin: 20px auto; padding: 0 20px;">
+    <div class="card">
+        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <h2>Doctors</h2>
+            <button onclick="showForm()" class="btn btn-primary">+ New Doctor</button>
+        </div>
+        <div class="card-body">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Doctor Name</th>
+                        <th>Specialty</th>
+                        <th>Phone</th>
+                        <th>Linked User</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="doctorsTableBody">
+                    <tr><td colspan="7">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Create/Edit Form -->
+    <div class="card" id="doctorForm" style="display: none; margin-top: 20px;">
+        <div class="card-header">
+            <h3 id="formTitle">Add New Doctor</h3>
+        </div>
+        <div class="card-body">
+            <form id="doctorFormElement">
+                <input type="hidden" id="editDoctorId">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div class="form-group">
+                        <label class="form-label required">Doctor Name</label>
+                        <input type="text" class="form-control" id="doctorName" required placeholder="Dr. Nguyen Van A">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Specialty</label>
+                        <input type="text" class="form-control" id="doctorSpecialty" placeholder="General Practice">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Phone Number</label>
+                        <input type="text" class="form-control" id="doctorPhone" placeholder="0912345678">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Link to User Account</label>
+                        <select class="form-control" id="doctorUserId">
+                            <option value="">-- Not linked --</option>
+                        </select>
+                        <small class="text-muted">Link to a user account so the doctor can log in and see their queue.</small>
+                    </div>
+                </div>
+                <div class="form-actions" style="margin-top: 15px;">
+                    <button type="submit" class="btn btn-primary" id="submitBtn">Create Doctor</button>
+                    <button type="button" class="btn btn-secondary" onclick="hideForm()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let allDoctors = [];
+    let allUsers = [];
+
+    async function loadDoctors() {
+        try {
+            const response = await apiRequest('/admin/api/doctors');
+            if (response.success) {
+                allDoctors = response.doctors;
+                renderDoctors();
+            }
+        } catch (e) {
+            console.error('Error loading doctors:', e);
+        }
+    }
+
+    async function loadUsers() {
+        try {
+            const response = await apiRequest('/admin/api/users');
+            if (response.success) {
+                allUsers = response.users.filter(u => u.role === 'doctor');
+                const select = document.getElementById('doctorUserId');
+                select.innerHTML = '<option value="">-- Not linked --</option>';
+                allUsers.forEach(u => {
+                    select.innerHTML += `<option value="${u.user_id}">${u.full_name} (${u.username})</option>`;
+                });
+            }
+        } catch (e) {
+            console.error('Error loading users:', e);
+        }
+    }
+
+    function renderDoctors() {
+        const tbody = document.getElementById('doctorsTableBody');
+        if (!allDoctors.length) {
+            tbody.innerHTML = '<tr><td colspan="7">No doctors found. Click "+ New Doctor" to add one.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = allDoctors.map(d => `
+            <tr style="${!d.is_active ? 'opacity: 0.5;' : ''}">
+                <td>${d.doctor_id}</td>
+                <td><strong>${d.doctor_name}</strong></td>
+                <td>${d.specialty || '-'}</td>
+                <td>${d.phone_number || '-'}</td>
+                <td>${d.user_full_name ? d.user_full_name + ' (' + d.username + ')' : '<em>Not linked</em>'}</td>
+                <td>${d.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-secondary">Inactive</span>'}</td>
+                <td>
+                    <button class="btn btn-sm btn-primary" onclick="editDoctor(${d.doctor_id})">Edit</button>
+                    ${d.is_active
+                        ? `<button class="btn btn-sm btn-danger" onclick="deactivateDoctor(${d.doctor_id}, '${d.doctor_name.replace(/'/g, "\\'")}')">Remove</button>`
+                        : `<button class="btn btn-sm btn-success" onclick="activateDoctor(${d.doctor_id})">Activate</button>`
+                    }
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    function showForm() {
+        document.getElementById('doctorForm').style.display = 'block';
+        document.getElementById('formTitle').textContent = 'Add New Doctor';
+        document.getElementById('submitBtn').textContent = 'Create Doctor';
+        document.getElementById('editDoctorId').value = '';
+        document.getElementById('doctorFormElement').reset();
+    }
+
+    function hideForm() {
+        document.getElementById('doctorForm').style.display = 'none';
+    }
+
+    function editDoctor(doctorId) {
+        const d = allDoctors.find(doc => doc.doctor_id === doctorId);
+        if (!d) return;
+
+        document.getElementById('doctorForm').style.display = 'block';
+        document.getElementById('formTitle').textContent = 'Edit Doctor';
+        document.getElementById('submitBtn').textContent = 'Save Changes';
+        document.getElementById('editDoctorId').value = doctorId;
+        document.getElementById('doctorName').value = d.doctor_name;
+        document.getElementById('doctorSpecialty').value = d.specialty || '';
+        document.getElementById('doctorPhone').value = d.phone_number || '';
+        document.getElementById('doctorUserId').value = d.user_id || '';
+    }
+
+    document.getElementById('doctorFormElement').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const doctorId = document.getElementById('editDoctorId').value;
+        const data = {
+            doctor_name: document.getElementById('doctorName').value,
+            specialty: document.getElementById('doctorSpecialty').value || null,
+            phone_number: document.getElementById('doctorPhone').value || null,
+            user_id: document.getElementById('doctorUserId').value || null
+        };
+
+        try {
+            let response;
+            if (doctorId) {
+                response = await apiRequest(`/admin/api/doctors/${doctorId}`, {
+                    method: 'PUT', body: JSON.stringify(data)
+                });
+            } else {
+                response = await apiRequest('/admin/api/doctors', {
+                    method: 'POST', body: JSON.stringify(data)
+                });
+            }
+            if (response.success) {
+                showAlert(doctorId ? 'Doctor updated!' : 'Doctor created!', 'success');
+                hideForm();
+                loadDoctors();
+            }
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    });
+
+    async function deactivateDoctor(doctorId, name) {
+        if (!confirm(`Remove doctor "${name}"? They will no longer appear in event assignment lists.`)) return;
+        try {
+            const response = await apiRequest(`/admin/api/doctors/${doctorId}`, { method: 'DELETE' });
+            if (response.success) {
+                showAlert('Doctor removed', 'success');
+                loadDoctors();
+            }
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    async function activateDoctor(doctorId) {
+        try {
+            const response = await apiRequest(`/admin/api/doctors/${doctorId}`, {
+                method: 'PUT', body: JSON.stringify({ is_active: true })
+            });
+            if (response.success) {
+                showAlert('Doctor activated', 'success');
+                loadDoctors();
+            }
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    // Initial load
+    loadDoctors();
+    loadUsers();
+</script>
+{% endblock %}

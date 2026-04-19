@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% block title %}Organization Management{% endblock %}
+{% block header_title %}Organization Management{% endblock %}
+{% block header_subtitle %}Manage sponsoring organizations and their medicine cabinets{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1200px; margin: 0 auto; padding: 20px;">
+
+    <!-- Org List + Create -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Organizations</h3>
+            <button class="btn btn-primary btn-sm" onclick="showCreateOrg()">+ New Organization</button>
+        </div>
+        <div class="card-body">
+            <div id="orgList">Loading...</div>
+        </div>
+    </div>
+
+    <!-- Create/Edit Form (hidden by default) -->
+    <div id="orgForm" class="card" style="display: none; margin-top: 20px;">
+        <div class="card-header">
+            <h3 id="orgFormTitle">Create Organization</h3>
+            <button class="btn btn-secondary btn-sm" onclick="hideOrgForm()">Cancel</button>
+        </div>
+        <div class="card-body">
+            <input type="hidden" id="editOrgId">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div>
+                    <label>Organization Name *</label>
+                    <input type="text" id="orgName" class="form-control" required>
+                </div>
+                <div>
+                    <label>Contact Person</label>
+                    <input type="text" id="orgContact" class="form-control">
+                </div>
+                <div>
+                    <label>Phone</label>
+                    <input type="text" id="orgPhone" class="form-control">
+                </div>
+                <div>
+                    <label>Email</label>
+                    <input type="email" id="orgEmail" class="form-control">
+                </div>
+                <div style="grid-column: 1 / -1;">
+                    <label>Description</label>
+                    <textarea id="orgDesc" class="form-control" rows="2"></textarea>
+                </div>
+            </div>
+            <button class="btn btn-primary" style="margin-top: 15px;" onclick="saveOrg()">Save</button>
+        </div>
+    </div>
+
+    <!-- Cabinet Panel (shown when org selected) -->
+    <div id="cabinetPanel" class="card" style="display: none; margin-top: 20px;">
+        <div class="card-header">
+            <h3><span id="cabinetOrgName"></span> - Medicine Cabinet</h3>
+            <button class="btn btn-primary btn-sm" onclick="showAddMedicine()">+ Add Medicine</button>
+        </div>
+        <div class="card-body">
+            <div id="cabinetList">Loading...</div>
+        </div>
+    </div>
+
+    <!-- Stock Log -->
+    <div id="stockLogPanel" class="card" style="display: none; margin-top: 20px;">
+        <div class="card-header">
+            <h3>Stock History</h3>
+        </div>
+        <div class="card-body">
+            <div id="stockLog">Loading...</div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Medicine Modal -->
+<div id="addMedModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000;">
+    <div style="background:white; max-width:600px; margin:50px auto; padding:20px; border-radius:8px; max-height:80vh; overflow-y:auto;">
+        <h3>Add Medicines to Cabinet</h3>
+        <div id="masterMedList">Loading...</div>
+        <div style="margin-top: 15px; display: flex; gap: 10px;">
+            <button class="btn btn-primary" onclick="saveAddMedicine()">Add Selected</button>
+            <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentOrgId = null;
+
+async function loadOrgs() {
+    try {
+        const resp = await apiRequest('/org/api/organizations?active_only=false');
+        const orgs = resp.organizations || [];
+
+        if (orgs.length === 0) {
+            document.getElementById('orgList').innerHTML = '<p>No organizations yet. Create one to get started.</p>';
+            return;
+        }
+
+        let html = '<table class="table"><thead><tr><th>Name</th><th>Contact</th><th>Medicines</th><th>Total Stock</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
+        for (const org of orgs) {
+            html += `<tr>
+                <td><strong>${org.org_name}</strong>${org.description ? '<br><small>' + org.description + '</small>' : ''}</td>
+                <td>${org.contact_person || '-'}<br><small>${org.contact_phone || ''}</small></td>
+                <td>${org.medicine_count || 0}</td>
+                <td>${org.total_stock || 0}</td>
+                <td>${org.is_active ? '<span style="color:green">Active</span>' : '<span style="color:red">Inactive</span>'}</td>
+                <td>
+                    <button class="btn btn-sm btn-primary" onclick="selectOrg(${org.org_id}, '${org.org_name}')">Cabinet</button>
+                    <button class="btn btn-sm btn-secondary" onclick="editOrg(${JSON.stringify(org).replace(/"/g, '&quot;')})">Edit</button>
+                </td>
+            </tr>`;
+        }
+        html += '</tbody></table>';
+        document.getElementById('orgList').innerHTML = html;
+    } catch (e) {
+        document.getElementById('orgList').innerHTML = '<p style="color:red">Error loading organizations</p>';
+    }
+}
+
+function showCreateOrg() {
+    document.getElementById('orgFormTitle').textContent = 'Create Organization';
+    document.getElementById('editOrgId').value = '';
+    document.getElementById('orgName').value = '';
+    document.getElementById('orgContact').value = '';
+    document.getElementById('orgPhone').value = '';
+    document.getElementById('orgEmail').value = '';
+    document.getElementById('orgDesc').value = '';
+    document.getElementById('orgForm').style.display = 'block';
+}
+
+function editOrg(org) {
+    document.getElementById('orgFormTitle').textContent = 'Edit Organization';
+    document.getElementById('editOrgId').value = org.org_id;
+    document.getElementById('orgName').value = org.org_name || '';
+    document.getElementById('orgContact').value = org.contact_person || '';
+    document.getElementById('orgPhone').value = org.contact_phone || '';
+    document.getElementById('orgEmail').value = org.contact_email || '';
+    document.getElementById('orgDesc').value = org.description || '';
+    document.getElementById('orgForm').style.display = 'block';
+}
+
+function hideOrgForm() { document.getElementById('orgForm').style.display = 'none'; }
+
+async function saveOrg() {
+    const orgId = document.getElementById('editOrgId').value;
+    const data = {
+        org_name: document.getElementById('orgName').value,
+        contact_person: document.getElementById('orgContact').value,
+        contact_phone: document.getElementById('orgPhone').value,
+        contact_email: document.getElementById('orgEmail').value,
+        description: document.getElementById('orgDesc').value
+    };
+
+    if (!data.org_name) { alert('Organization name is required'); return; }
+
+    try {
+        if (orgId) {
+            await apiRequest(`/org/api/organizations/${orgId}`, { method: 'PUT', body: JSON.stringify(data) });
+        } else {
+            await apiRequest('/org/api/organizations', { method: 'POST', body: JSON.stringify(data) });
+        }
+        hideOrgForm();
+        loadOrgs();
+    } catch (e) {
+        alert('Error: ' + (e.message || 'Failed to save'));
+    }
+}
+
+// ============================================================================
+// Cabinet
+// ============================================================================
+
+async function selectOrg(orgId, orgName) {
+    currentOrgId = orgId;
+    document.getElementById('cabinetOrgName').textContent = orgName;
+    document.getElementById('cabinetPanel').style.display = 'block';
+    document.getElementById('stockLogPanel').style.display = 'block';
+    loadCabinet();
+    loadStockLog();
+}
+
+async function loadCabinet() {
+    try {
+        const resp = await apiRequest(`/org/api/${currentOrgId}/medicines?active_only=false`);
+        const meds = resp.medicines || [];
+
+        if (meds.length === 0) {
+            document.getElementById('cabinetList').innerHTML = '<p>No medicines in cabinet. Click "Add Medicine" to start.</p>';
+            return;
+        }
+
+        let html = '<table class="table"><thead><tr><th>Medicine</th><th>Unit</th><th>Stock</th><th>Reserved</th><th>Available</th><th>Refill</th></tr></thead><tbody>';
+        for (const m of meds) {
+            html += `<tr>
+                <td>${m.medicine_name}</td>
+                <td>${m.unit || '-'}</td>
+                <td>${m.stock_quantity}</td>
+                <td>${m.reserved_quantity || 0}</td>
+                <td><strong>${m.available_quantity}</strong></td>
+                <td>
+                    <input type="number" id="refill_${m.medicine_id}" style="width:80px" min="0" placeholder="Qty">
+                    <button class="btn btn-sm btn-primary" onclick="refillMed(${m.medicine_id})">Refill</button>
+                </td>
+            </tr>`;
+        }
+        html += '</tbody></table>';
+        document.getElementById('cabinetList').innerHTML = html;
+    } catch (e) {
+        document.getElementById('cabinetList').innerHTML = '<p style="color:red">Error loading cabinet</p>';
+    }
+}
+
+async function refillMed(medId) {
+    const qty = parseInt(document.getElementById(`refill_${medId}`).value);
+    if (!qty || qty <= 0) { alert('Enter a positive quantity'); return; }
+
+    try {
+        await apiRequest(`/org/api/${currentOrgId}/medicines/${medId}/stock`, {
+            method: 'PUT',
+            body: JSON.stringify({ change_amount: qty, reason: 'Refill by admin' })
+        });
+        loadCabinet();
+        loadStockLog();
+    } catch (e) {
+        alert('Error: ' + (e.message || 'Failed to refill'));
+    }
+}
+
+async function loadStockLog() {
+    try {
+        const resp = await apiRequest(`/org/api/${currentOrgId}/stock-log?limit=20`);
+        const log = resp.log || [];
+
+        if (log.length === 0) {
+            document.getElementById('stockLog').innerHTML = '<p>No stock history yet.</p>';
+            return;
+        }
+
+        let html = '<table class="table"><thead><tr><th>Date</th><th>Medicine</th><th>Change</th><th>Reason</th><th>By</th></tr></thead><tbody>';
+        for (const l of log) {
+            const change = l.change_amount > 0 ? `+${l.change_amount}` : l.change_amount;
+            const color = l.change_amount >= 0 ? 'green' : 'red';
+            html += `<tr>
+                <td>${new Date(l.created_at).toLocaleString()}</td>
+                <td>${l.medicine_name}</td>
+                <td style="color:${color}; font-weight:bold">${change}</td>
+                <td>${l.reason || '-'}</td>
+                <td>${l.performed_by || '-'}</td>
+            </tr>`;
+        }
+        html += '</tbody></table>';
+        document.getElementById('stockLog').innerHTML = html;
+    } catch (e) {
+        document.getElementById('stockLog').innerHTML = '<p style="color:red">Error loading log</p>';
+    }
+}
+
+// ============================================================================
+// Add Medicine Modal
+// ============================================================================
+
+async function showAddMedicine() {
+    document.getElementById('addMedModal').style.display = 'block';
+    try {
+        const resp = await apiRequest('/org/api/master/medicines');
+        const existing = await apiRequest(`/org/api/${currentOrgId}/medicines?active_only=false`);
+        const existingIds = new Set((existing.medicines || []).map(m => m.medicine_id));
+
+        const meds = resp.medicines || [];
+        let html = '';
+        for (const m of meds) {
+            const checked = existingIds.has(m.medicine_id) ? 'checked' : '';
+            html += `<div style="display:flex; align-items:center; gap:10px; padding:5px 0; border-bottom:1px solid #eee;">
+                <input type="checkbox" class="med-check" value="${m.medicine_id}" ${checked}>
+                <span style="flex:1">${m.medicine_name} (${m.unit || 'units'})</span>
+                <input type="number" class="med-qty" data-med-id="${m.medicine_id}" style="width:80px" min="0" placeholder="Stock" value="0">
+            </div>`;
+        }
+        document.getElementById('masterMedList').innerHTML = html;
+    } catch (e) {
+        document.getElementById('masterMedList').innerHTML = '<p style="color:red">Error loading medicines</p>';
+    }
+}
+
+function closeModal() { document.getElementById('addMedModal').style.display = 'none'; }
+
+async function saveAddMedicine() {
+    const medicines = [];
+    document.querySelectorAll('.med-check:checked').forEach(cb => {
+        const medId = parseInt(cb.value);
+        const qtyInput = document.querySelector(`.med-qty[data-med-id="${medId}"]`);
+        const qty = parseInt(qtyInput?.value) || 0;
+        medicines.push({ medicine_id: medId, stock_quantity: qty });
+    });
+
+    if (medicines.length === 0) { alert('Select at least one medicine'); return; }
+
+    try {
+        await apiRequest(`/org/api/${currentOrgId}/medicines`, {
+            method: 'POST',
+            body: JSON.stringify({ medicines })
+        });
+        closeModal();
+        loadCabinet();
+    } catch (e) {
+        alert('Error: ' + (e.message || 'Failed to add'));
+    }
+}
+
+// Init
+loadOrgs();
+</script>
+{% endblock %}

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultrasound Interface - Charity Medical System</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="header">
+        <h1 class="header-title">Ultrasound Technician Interface</h1>
+        <p class="header-subtitle">Ultrasound Examinations & Results</p>
+        <nav class="nav">
+            <a href="/receptionist" class="nav-link">Receptionist</a>
+            <a href="/doctor" class="nav-link">Doctor</a>
+            <a href="/ultrasound" class="nav-link active">Ultrasound</a>
+            <a href="/pharmacy" class="nav-link">Pharmacy</a>
+            <a href="/dashboard" class="nav-link">Dashboard</a>
+        </nav>
+    </div>
+
+    <div class="container">
+        <!-- Room Selection -->
+        <div class="card mb-3">
+            <div class="card-header">
+                <h2 class="card-title">Select Ultrasound Room</h2>
+            </div>
+            <div class="card-body">
+                <div class="form-group mb-0">
+                    <select class="form-control" id="roomSelect">
+                        <option value="">All Rooms</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Left Column: Patient Queue -->
+            <div class="col-half">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Patient Queue</h2>
+                        <span class="badge badge-warning" id="queueCount">0</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="patientQueue" style="max-height: 600px; overflow-y: auto;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Patient Details & Ultrasound Form -->
+            <div class="col-half">
+                <!-- Patient Details -->
+                <div class="card mb-3" id="patientDetailsCard" style="display: none;">
+                    <div class="card-header">
+                        <h2 class="card-title">Patient Details</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="patientDetails"></div>
+                    </div>
+                </div>
+
+                <!-- Ultrasound Results Form -->
+                <div class="card" id="ultrasoundCard" style="display: none;">
+                    <div class="card-header">
+                        <h2 class="card-title">Ultrasound Examination</h2>
+                    </div>
+                    <div class="card-body">
+                        <form id="ultrasoundForm">
+                            <input type="hidden" id="selectedPatientId">
+                            <input type="hidden" id="selectedRoomId">
+                            <input type="hidden" id="selectedQueueId">
+                            <input type="hidden" id="existingResultId">
+
+                            <div class="form-group">
+                                <label class="form-label required">Findings</label>
+                                <textarea class="form-control" id="findings" rows="6" required placeholder="Document ultrasound findings...&#10;&#10;Examples:&#10;- Liver: Normal size and echogenicity&#10;- Kidneys: Both kidneys normal size, no hydronephrosis&#10;- Gallbladder: No stones or wall thickening"></textarea>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">Technician Notes</label>
+                                <textarea class="form-control" id="technicianNotes" rows="3" placeholder="Additional observations, patient cooperation, technical notes..."></textarea>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">Image URL (Optional)</label>
+                                <input type="url" class="form-control" id="imageUrl" placeholder="https://...">
+                                <small class="text-muted">Link to ultrasound image if available</small>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary btn-lg btn-block" id="completeBtn">
+                                Complete & Send to Doctor
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/common.js"></script>
+    <script>
+        let selectedRoomId = null;
+        let selectedPatient = null;
+        let rooms = [];
+
+        // Load ultrasound rooms
+        async function loadRooms() {
+            try {
+                const response = await apiRequest('/api/ultrasound-rooms');
+                if (response.success && response.rooms) {
+                    rooms = response.rooms;
+                    const select = document.getElementById('roomSelect');
+                    response.rooms.forEach(room => {
+                        const option = document.createElement('option');
+                        option.value = room.room_id;
+                        option.textContent = `Room ${room.room_number}${room.room_name ? ' - ' + room.room_name : ''}`;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading rooms:', error);
+            }
+        }
+
+        // Load patient queue
+        async function loadPatientQueue() {
+            try {
+                const roomParam = selectedRoomId ? `?room_id=${selectedRoomId}` : '';
+                const response = await apiRequest(`/api/ultrasound-queue${roomParam}`);
+
+                const container = document.getElementById('patientQueue');
+                const countBadge = document.getElementById('queueCount');
+
+                if (response.success && response.queue && response.queue.length > 0) {
+                    countBadge.textContent = response.queue.length;
+                    container.innerHTML = response.queue.map(patient => `
+                        <div class="queue-item mb-2" onclick="selectPatient(${JSON.stringify(patient).replace(/"/g, '&quot;')})" style="cursor: pointer;">
+                            <div style="display: flex; justify-content: space-between; align-items: start;">
+                                <div>
+                                    <strong>${patient.first_name} ${patient.last_name}</strong>
+                                    <small>(${patient.age}y, ${patient.gender})</small><br>
+                                    <small class="text-muted">ID: ${patient.national_id}</small><br>
+                                    ${getStatusBadge(patient.status)}
+                                    ${patient.room_number ? `<br><small>Room: ${patient.room_number}</small>` : ''}
+                                </div>
+                                <div class="text-right">
+                                    <span class="badge badge-warning">#${patient.queue_number}</span>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    countBadge.textContent = '0';
+                    container.innerHTML = '<p class="text-center">No patients in queue</p>';
+                }
+            } catch (error) {
+                console.error('Error loading patient queue:', error);
+            }
+        }
+
+        // Select patient
+        async function selectPatient(patient) {
+            selectedPatient = patient;
+            document.getElementById('selectedPatientId').value = patient.patient_id;
+            document.getElementById('selectedQueueId').value = patient.queue_id;
+
+            // Set room ID from queue or selected room
+            const roomId = patient.room_id || selectedRoomId;
+            if (roomId) {
+                document.getElementById('selectedRoomId').value = roomId;
+            }
+
+            // Show patient details
+            const detailsCard = document.getElementById('patientDetailsCard');
+            const detailsDiv = document.getElementById('patientDetails');
+            detailsCard.style.display = 'block';
+
+            detailsDiv.innerHTML = `
+                <div class="form-row">
+                    <div class="form-group">
+                        <strong>Name:</strong> ${patient.first_name} ${patient.last_name}
+                    </div>
+                    <div class="form-group">
+                        <strong>Age:</strong> ${patient.age} years
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <strong>Gender:</strong> ${patient.gender}
+                    </div>
+                    <div class="form-group">
+                        <strong>National ID:</strong> ${patient.national_id}
+                    </div>
+                </div>
+                ${patient.phone_number ? `<div><strong>Phone:</strong> ${patient.phone_number}</div>` : ''}
+                ${patient.room_number ? `<div><strong>Assigned Room:</strong> Room ${patient.room_number}</div>` : ''}
+            `;
+
+            // Update queue status to In Progress
+            if (patient.status === 'Waiting') {
+                try {
+                    await apiRequest(`/api/queue/${patient.queue_id}/status`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ status: 'In Progress' })
+                    });
+                    loadPatientQueue();
+                } catch (error) {
+                    console.error('Error updating queue status:', error);
+                }
+            }
+
+            // Show ultrasound form
+            document.getElementById('ultrasoundCard').style.display = 'block';
+
+            // Check if patient already has ultrasound results
+            loadExistingResults(patient.patient_id);
+        }
+
+        // Load existing ultrasound results
+        async function loadExistingResults(patientId) {
+            try {
+                const response = await apiRequest(`/api/patient/${patientId}/ultrasound`);
+
+                if (response.success && response.results && response.results.length > 0) {
+                    // Get most recent result
+                    const result = response.results[0];
+                    document.getElementById('existingResultId').value = result.result_id;
+                    document.getElementById('findings').value = result.findings || '';
+                    document.getElementById('technicianNotes').value = result.technician_notes || '';
+                    document.getElementById('imageUrl').value = result.image_url || '';
+
+                    showAlert('Loading existing ultrasound results for editing', 'info');
+                } else {
+                    // Clear form for new result
+                    document.getElementById('existingResultId').value = '';
+                    document.getElementById('findings').value = '';
+                    document.getElementById('technicianNotes').value = '';
+                    document.getElementById('imageUrl').value = '';
+                }
+            } catch (error) {
+                console.error('Error loading existing results:', error);
+            }
+        }
+
+        // Submit ultrasound results
+        document.getElementById('ultrasoundForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const roomId = document.getElementById('selectedRoomId').value;
+            if (!roomId) {
+                showAlert('Please select a room first', 'error');
+                return;
+            }
+
+            const completeBtn = document.getElementById('completeBtn');
+            setButtonLoading(completeBtn, true);
+
+            try {
+                const patientId = parseInt(document.getElementById('selectedPatientId').value);
+                const existingResultId = document.getElementById('existingResultId').value;
+
+                const data = {
+                    patient_id: patientId,
+                    room_id: parseInt(roomId),
+                    findings: document.getElementById('findings').value,
+                    technician_notes: document.getElementById('technicianNotes').value,
+                    image_url: document.getElementById('imageUrl').value || null
+                };
+
+                // Create or update ultrasound result
+                if (existingResultId) {
+                    // Update existing result
+                    await apiRequest(`/api/ultrasound/${existingResultId}`, {
+                        method: 'PUT',
+                        body: JSON.stringify({
+                            findings: data.findings,
+                            technician_notes: data.technician_notes,
+                            image_url: data.image_url
+                        })
+                    });
+                } else {
+                    // Create new result
+                    await apiRequest('/api/ultrasound/create', {
+                        method: 'POST',
+                        body: JSON.stringify(data)
+                    });
+                }
+
+                // Complete ultrasound and send to doctor
+                const completeResponse = await apiRequest(`/api/ultrasound/${patientId}/complete`, {
+                    method: 'POST'
+                });
+
+                if (completeResponse.success) {
+                    showAlert('Ultrasound completed! Patient sent to doctor.', 'success');
+
+                    // Reset form and reload queue
+                    document.getElementById('ultrasoundForm').reset();
+                    document.getElementById('patientDetailsCard').style.display = 'none';
+                    document.getElementById('ultrasoundCard').style.display = 'none';
+                    selectedPatient = null;
+
+                    loadPatientQueue();
+                }
+            } catch (error) {
+                showAlert('Error completing ultrasound: ' + error.message, 'error');
+            } finally {
+                setButtonLoading(completeBtn, false);
+            }
+        });
+
+        // Room selection change
+        document.getElementById('roomSelect').addEventListener('change', (e) => {
+            selectedRoomId = e.target.value ? parseInt(e.target.value) : null;
+            loadPatientQueue();
+        });
+
+        // Initial load
+        loadRooms();
+        loadPatientQueue();
+
+        // Auto-refresh every 30 seconds
+        setupAutoRefresh(() => {
+            loadPatientQueue();
+        }, 30000);
+    </script>
+</body>
+</html>

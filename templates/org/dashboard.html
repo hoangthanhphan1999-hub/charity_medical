@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Organization Dashboard{% endblock %}
+{% block header_title %}Organization Dashboard{% endblock %}
+{% block header_subtitle %}Manage your medicine cabinet{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1000px; margin: 0 auto; padding: 20px;">
+
+    <!-- Org Info -->
+    <div class="card">
+        <div class="card-header">
+            <h3 id="orgTitle">Loading...</h3>
+        </div>
+        <div class="card-body" id="orgInfo">Loading...</div>
+    </div>
+
+    <!-- Medicine Cabinet -->
+    <div class="card" style="margin-top: 20px;">
+        <div class="card-header">
+            <h3>Medicine Cabinet</h3>
+        </div>
+        <div class="card-body">
+            <div id="cabinetTable">Loading...</div>
+        </div>
+    </div>
+
+    <!-- Stock History -->
+    <div class="card" style="margin-top: 20px;">
+        <div class="card-header">
+            <h3>Recent Stock Changes</h3>
+        </div>
+        <div class="card-body">
+            <div id="stockHistory">Loading...</div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function loadDashboard() {
+    try {
+        const resp = await apiRequest('/org/api/my-cabinet');
+        const org = resp.organization;
+        const meds = resp.medicines || [];
+
+        // Org info
+        document.getElementById('orgTitle').textContent = org.org_name;
+        document.getElementById('orgInfo').innerHTML = `
+            <p>${org.description || ''}</p>
+            <p><strong>Contact:</strong> ${org.contact_person || '-'} | ${org.contact_phone || '-'} | ${org.contact_email || '-'}</p>
+            <p><strong>Total medicines:</strong> ${meds.length} | <strong>Total stock:</strong> ${meds.reduce((s, m) => s + m.stock_quantity, 0)}</p>
+        `;
+
+        // Cabinet table
+        if (meds.length === 0) {
+            document.getElementById('cabinetTable').innerHTML = '<p>Your cabinet is empty. Contact admin to add medicines.</p>';
+        } else {
+            let html = '<table class="table"><thead><tr><th>Medicine</th><th>Unit</th><th>Stock</th><th>Reserved</th><th>Available</th><th>Refill</th></tr></thead><tbody>';
+            for (const m of meds) {
+                const avail = m.available_quantity;
+                const statusColor = avail <= 0 ? 'red' : avail < 50 ? 'orange' : 'green';
+                html += `<tr>
+                    <td>${m.medicine_name}</td>
+                    <td>${m.unit || '-'}</td>
+                    <td>${m.stock_quantity}</td>
+                    <td>${m.reserved_quantity || 0}</td>
+                    <td style="color:${statusColor}; font-weight:bold">${avail}</td>
+                    <td>
+                        <input type="number" id="refill_${m.medicine_id}" style="width:80px" min="1" placeholder="Qty">
+                        <button class="btn btn-sm btn-primary" onclick="refill(${m.medicine_id})">Refill</button>
+                    </td>
+                </tr>`;
+            }
+            html += '</tbody></table>';
+            document.getElementById('cabinetTable').innerHTML = html;
+        }
+
+        // Load stock history
+        loadHistory();
+    } catch (e) {
+        document.getElementById('orgInfo').innerHTML = '<p style="color:red">Error: ' + (e.message || 'Failed to load') + '</p>';
+    }
+}
+
+async function refill(medId) {
+    const qty = parseInt(document.getElementById(`refill_${medId}`).value);
+    if (!qty || qty <= 0) { alert('Enter a positive quantity'); return; }
+
+    const reason = prompt('Reason for refill (optional):', 'Purchased from supplier');
+    if (reason === null) return;
+
+    try {
+        await apiRequest(`/org/api/my-cabinet/${medId}/refill`, {
+            method: 'PUT',
+            body: JSON.stringify({ quantity: qty, reason: reason || 'Refill' })
+        });
+        loadDashboard();
+    } catch (e) {
+        alert('Error: ' + (e.message || 'Failed to refill'));
+    }
+}
+
+async function loadHistory() {
+    try {
+        const orgId = '{{ session.get("org_id", "") }}';
+        if (!orgId) return;
+
+        const resp = await apiRequest(`/org/api/${orgId}/stock-log?limit=20`);
+        const log = resp.log || [];
+
+        if (log.length === 0) {
+            document.getElementById('stockHistory').innerHTML = '<p>No stock changes yet.</p>';
+            return;
+        }
+
+        let html = '<table class="table"><thead><tr><th>Date</th><th>Medicine</th><th>Change</th><th>Reason</th></tr></thead><tbody>';
+        for (const l of log) {
+            const change = l.change_amount > 0 ? `+${l.change_amount}` : l.change_amount;
+            const color = l.change_amount >= 0 ? 'green' : 'red';
+            html += `<tr>
+                <td>${new Date(l.created_at).toLocaleString()}</td>
+                <td>${l.medicine_name}</td>
+                <td style="color:${color}; font-weight:bold">${change}</td>
+                <td>${l.reason || '-'}</td>
+            </tr>`;
+        }
+        html += '</tbody></table>';
+        document.getElementById('stockHistory').innerHTML = html;
+    } catch (e) {
+        document.getElementById('stockHistory').innerHTML = '<p style="color:red">Error loading history</p>';
+    }
+}
+
+loadDashboard();
+</script>
+{% endblock %}

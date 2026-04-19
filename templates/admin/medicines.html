@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Medicine Management{% endblock %}
+{% block header_title %}Medicine Inventory Management{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1400px; margin: 20px auto; padding: 0 20px;">
+    <div id="lowStockAlert" class="alert" style="background: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 5px; margin-bottom: 20px; display: none;">
+        <strong>Warning:</strong> <span id="lowStockCount">0</span> medicine(s) below threshold (100 units)
+    </div>
+
+    <div class="card">
+        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <h2>Medicines</h2>
+            <button onclick="showAddMedicineModal()" class="btn btn-primary">Add New Medicine</button>
+        </div>
+        <div class="card-body">
+            <input type="text" id="searchMedicine" class="form-control" placeholder="Search medicines..." onkeyup="filterMedicines()" style="margin-bottom: 15px;">
+
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Medicine Name</th>
+                        <th>Stock</th>
+                        <th>Unit</th>
+                        <th>Expiry Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="medicinesTableBody">
+                    <tr><td colspan="6">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Medicine Modal -->
+<div id="addMedicineModal" class="modal" style="display: none;">
+    <div class="modal-content">
+        <h3>Add New Medicine</h3>
+        <form id="addMedicineForm">
+            <div class="form-group">
+                <label>Medicine Name *</label>
+                <input type="text" name="medicine_name" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label>Description</label>
+                <textarea name="description" class="form-control" rows="2"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Initial Stock Quantity *</label>
+                <input type="number" name="stock_quantity" class="form-control" required min="0">
+            </div>
+            <div class="form-group">
+                <label>Unit</label>
+                <select name="unit" class="form-control">
+                    <option value="tablets">Tablets</option>
+                    <option value="capsules">Capsules</option>
+                    <option value="bottles">Bottles</option>
+                    <option value="tubes">Tubes</option>
+                    <option value="packs">Packs</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Expiry Date</label>
+                <input type="date" name="expiry_date" class="form-control">
+            </div>
+            <button type="submit" class="btn btn-primary">Add Medicine</button>
+            <button type="button" onclick="closeAddMedicineModal()" class="btn btn-secondary">Cancel</button>
+        </form>
+    </div>
+</div>
+
+<!-- Stock Adjustment Modal -->
+<div id="stockAdjustModal" class="modal" style="display: none;">
+    <div class="modal-content">
+        <h3>Adjust Stock: <span id="adjustMedicineName"></span></h3>
+        <form id="stockAdjustForm">
+            <input type="hidden" id="adjustMedicineId">
+            <p>Current Stock: <strong id="currentStock">0</strong></p>
+            <div class="form-group">
+                <label>Adjustment Amount (+ to add, - to reduce)</label>
+                <input type="number" id="changeAmount" class="form-control" required placeholder="e.g., 500 or -50">
+            </div>
+            <div class="form-group">
+                <label>Reason</label>
+                <textarea id="adjustReason" class="form-control" rows="2" placeholder="e.g., Restock from supplier"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">Adjust Stock</button>
+            <button type="button" onclick="closeStockAdjustModal()" class="btn btn-secondary">Cancel</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let allMedicines = [];
+
+    async function loadMedicines() {
+        const response = await apiRequest('/admin/api/medicines');
+        if (response.success) {
+            allMedicines = response.medicines;
+            displayMedicines(allMedicines);
+            checkLowStock(allMedicines);
+        }
+    }
+
+    function displayMedicines(medicines) {
+        const tbody = document.getElementById('medicinesTableBody');
+        if (!medicines.length) {
+            tbody.innerHTML = '<tr><td colspan="6">No medicines found</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = medicines.map(med => {
+            const isLowStock = med.stock_quantity < 100;
+            return `
+                <tr ${isLowStock ? 'style="background-color: #fff3cd;"' : ''}>
+                    <td>${med.medicine_id}</td>
+                    <td>${med.medicine_name}</td>
+                    <td ${isLowStock ? 'style="color: red; font-weight: bold;"' : ''}>${med.stock_quantity}</td>
+                    <td>${med.unit}</td>
+                    <td>${med.expiry_date ? formatDate(med.expiry_date) : '-'}</td>
+                    <td>
+                        <button onclick="showStockAdjustModal(${med.medicine_id})" class="btn btn-sm btn-primary">Adjust Stock</button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function checkLowStock(medicines) {
+        const lowStock = medicines.filter(m => m.stock_quantity < 100);
+        if (lowStock.length > 0) {
+            document.getElementById('lowStockAlert').style.display = 'block';
+            document.getElementById('lowStockCount').textContent = lowStock.length;
+        }
+    }
+
+    function filterMedicines() {
+        const search = document.getElementById('searchMedicine').value.toLowerCase();
+        const filtered = allMedicines.filter(m =>
+            m.medicine_name.toLowerCase().includes(search) ||
+            (m.description && m.description.toLowerCase().includes(search))
+        );
+        displayMedicines(filtered);
+    }
+
+    function showAddMedicineModal() {
+        document.getElementById('addMedicineModal').style.display = 'flex';
+    }
+
+    function closeAddMedicineModal() {
+        document.getElementById('addMedicineModal').style.display = 'none';
+        document.getElementById('addMedicineForm').reset();
+    }
+
+    document.getElementById('addMedicineForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        const data = Object.fromEntries(formData.entries());
+
+        const response = await apiRequest('/admin/api/medicines', {
+            method: 'POST',
+            body: JSON.stringify(data)
+        });
+
+        if (response.success) {
+            alert('Medicine added successfully!');
+            closeAddMedicineModal();
+            loadMedicines();
+        }
+    });
+
+    function showStockAdjustModal(medicineId) {
+        const medicine = allMedicines.find(m => m.medicine_id === medicineId);
+        if (!medicine) return;
+
+        document.getElementById('adjustMedicineId').value = medicineId;
+        document.getElementById('adjustMedicineName').textContent = medicine.medicine_name;
+        document.getElementById('currentStock').textContent = medicine.stock_quantity + ' ' + medicine.unit;
+        document.getElementById('stockAdjustModal').style.display = 'flex';
+    }
+
+    function closeStockAdjustModal() {
+        document.getElementById('stockAdjustModal').style.display = 'none';
+        document.getElementById('stockAdjustForm').reset();
+    }
+
+    document.getElementById('stockAdjustForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const medicineId = document.getElementById('adjustMedicineId').value;
+        const changeAmount = parseInt(document.getElementById('changeAmount').value);
+        const reason = document.getElementById('adjustReason').value || 'Stock adjustment';
+
+        const response = await apiRequest(`/admin/api/medicines/${medicineId}/stock`, {
+            method: 'POST',
+            body: JSON.stringify({ change_amount: changeAmount, reason })
+        });
+
+        if (response.success) {
+            alert('Stock adjusted successfully!');
+            closeStockAdjustModal();
+            loadMedicines();
+        }
+    });
+
+    loadMedicines();
+</script>
+{% endblock %}

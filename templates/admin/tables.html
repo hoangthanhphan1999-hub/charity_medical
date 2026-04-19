@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+
+{% block title %}Doctor Tables Management - Admin{% endblock %}
+
+{% block header_title %}Doctor Tables Management{% endblock %}
+{% block header_subtitle %}Manage Consultation Tables{% endblock %}
+
+{% block content %}
+<div class="container">
+    <!-- Stats -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <h3>Total Tables</h3>
+            <div class="stat-value" id="totalTables">0</div>
+        </div>
+        <div class="stat-card">
+            <h3>Active Tables</h3>
+            <div class="stat-value" id="activeTables">0</div>
+        </div>
+        <div class="stat-card">
+            <h3>Assigned to Doctors</h3>
+            <div class="stat-value" id="assignedTables">0</div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Table List -->
+        <div class="col-half">
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Doctor Tables</h2>
+                    <button class="btn btn-primary btn-sm" onclick="showAddModal()">Add Table</button>
+                </div>
+                <div class="card-body">
+                    <div id="tablesList"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add/Edit Form -->
+        <div class="col-half">
+            <div class="card" id="tableForm">
+                <div class="card-header">
+                    <h2 class="card-title" id="formTitle">Add New Table</h2>
+                </div>
+                <div class="card-body">
+                    <form id="tableFormElement">
+                        <input type="hidden" id="editTableId">
+
+                        <div class="form-group">
+                            <label class="form-label required">Table Number</label>
+                            <input type="text" class="form-control" id="tableNumber" required placeholder="T1, T2, etc.">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Table Name</label>
+                            <input type="text" class="form-control" id="tableName" placeholder="Table 1">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Location</label>
+                            <input type="text" class="form-control" id="tableLocation" placeholder="Main Hall - Left">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Assign Doctor</label>
+                            <select class="form-control" id="assignedDoctor">
+                                <option value="">No Doctor Assigned</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Status</label>
+                            <select class="form-control" id="tableStatus">
+                                <option value="true">Active</option>
+                                <option value="false">Inactive</option>
+                            </select>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" id="submitBtn">Save Table</button>
+                            <button type="button" class="btn btn-secondary" onclick="resetForm()">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let tables = [];
+    let doctors = [];
+
+    // Load tables
+    async function loadTables() {
+        try {
+            const response = await apiRequest('/admin/api/tables');
+            if (response.success) {
+                tables = response.tables;
+                renderTables();
+                updateStats();
+            }
+        } catch (error) {
+            console.error('Error loading tables:', error);
+        }
+    }
+
+    // Load doctors for dropdown
+    async function loadDoctors() {
+        try {
+            const response = await apiRequest('/api/doctors');
+            if (response.success && response.doctors) {
+                doctors = response.doctors;
+                const select = document.getElementById('assignedDoctor');
+                select.innerHTML = '<option value="">No Doctor Assigned</option>';
+                response.doctors.forEach(doctor => {
+                    const option = document.createElement('option');
+                    option.value = doctor.doctor_id;
+                    option.textContent = doctor.doctor_name;
+                    select.appendChild(option);
+                });
+            }
+        } catch (error) {
+            console.error('Error loading doctors:', error);
+        }
+    }
+
+    // Render tables list
+    function renderTables() {
+        const container = document.getElementById('tablesList');
+
+        if (tables.length === 0) {
+            container.innerHTML = '<p class="text-center">No tables found. Click "Add Table" to create one.</p>';
+            return;
+        }
+
+        container.innerHTML = tables.map(table => `
+            <div class="queue-item mb-2" style="${!table.is_active ? 'opacity: 0.6;' : ''}">
+                <div style="display: flex; justify-content: space-between; align-items: start;">
+                    <div>
+                        <strong>${table.table_number}</strong>
+                        ${table.table_name ? ` - ${table.table_name}` : ''}<br>
+                        <small class="text-muted">${table.location || 'No location'}</small><br>
+                        ${table.doctor_name ? `<span class="badge badge-primary">${table.doctor_name}</span>` : '<span class="badge badge-secondary">No Doctor</span>'}
+                        ${!table.is_active ? '<span class="badge badge-danger">Inactive</span>' : ''}
+                    </div>
+                    <div>
+                        <button class="btn btn-sm btn-secondary" onclick="editTable(${table.table_id})">Edit</button>
+                        ${table.is_active ?
+                            `<button class="btn btn-sm btn-danger" onclick="deleteTable(${table.table_id})">Disable</button>` :
+                            `<button class="btn btn-sm btn-success" onclick="activateTable(${table.table_id})">Activate</button>`
+                        }
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // Update stats
+    function updateStats() {
+        document.getElementById('totalTables').textContent = tables.length;
+        document.getElementById('activeTables').textContent = tables.filter(t => t.is_active).length;
+        document.getElementById('assignedTables').textContent = tables.filter(t => t.assigned_doctor_id).length;
+    }
+
+    // Show add modal
+    function showAddModal() {
+        resetForm();
+        document.getElementById('formTitle').textContent = 'Add New Table';
+        document.getElementById('submitBtn').textContent = 'Add Table';
+    }
+
+    // Edit table
+    function editTable(tableId) {
+        const table = tables.find(t => t.table_id === tableId);
+        if (!table) return;
+
+        document.getElementById('formTitle').textContent = 'Edit Table';
+        document.getElementById('submitBtn').textContent = 'Update Table';
+        document.getElementById('editTableId').value = tableId;
+        document.getElementById('tableNumber').value = table.table_number;
+        document.getElementById('tableName').value = table.table_name || '';
+        document.getElementById('tableLocation').value = table.location || '';
+        document.getElementById('assignedDoctor').value = table.assigned_doctor_id || '';
+        document.getElementById('tableStatus').value = table.is_active ? 'true' : 'false';
+    }
+
+    // Reset form
+    function resetForm() {
+        document.getElementById('tableFormElement').reset();
+        document.getElementById('editTableId').value = '';
+        document.getElementById('formTitle').textContent = 'Add New Table';
+        document.getElementById('submitBtn').textContent = 'Add Table';
+    }
+
+    // Delete (disable) table
+    async function deleteTable(tableId) {
+        if (!confirm('Are you sure you want to disable this table?')) return;
+
+        try {
+            const response = await apiRequest(`/admin/api/tables/${tableId}`, {
+                method: 'DELETE'
+            });
+
+            if (response.success) {
+                showAlert('Table disabled successfully', 'success');
+                loadTables();
+            }
+        } catch (error) {
+            showAlert('Error disabling table: ' + error.message, 'error');
+        }
+    }
+
+    // Activate table
+    async function activateTable(tableId) {
+        try {
+            const response = await apiRequest(`/admin/api/tables/${tableId}`, {
+                method: 'PUT',
+                body: JSON.stringify({ is_active: true })
+            });
+
+            if (response.success) {
+                showAlert('Table activated successfully', 'success');
+                loadTables();
+            }
+        } catch (error) {
+            showAlert('Error activating table: ' + error.message, 'error');
+        }
+    }
+
+    // Form submit
+    document.getElementById('tableFormElement').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const tableId = document.getElementById('editTableId').value;
+        const data = {
+            table_number: document.getElementById('tableNumber').value,
+            table_name: document.getElementById('tableName').value || null,
+            location: document.getElementById('tableLocation').value || null,
+            assigned_doctor_id: document.getElementById('assignedDoctor').value || null,
+            is_active: document.getElementById('tableStatus').value === 'true'
+        };
+
+        try {
+            let response;
+            if (tableId) {
+                // Update
+                response = await apiRequest(`/admin/api/tables/${tableId}`, {
+                    method: 'PUT',
+                    body: JSON.stringify(data)
+                });
+            } else {
+                // Create
+                response = await apiRequest('/admin/api/tables', {
+                    method: 'POST',
+                    body: JSON.stringify(data)
+                });
+            }
+
+            if (response.success) {
+                showAlert(tableId ? 'Table updated!' : 'Table created!', 'success');
+                resetForm();
+                loadTables();
+            }
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    });
+
+    // Initial load
+    loadDoctors();
+    loadTables();
+</script>
+{% endblock %}

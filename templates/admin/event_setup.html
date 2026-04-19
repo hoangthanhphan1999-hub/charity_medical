@@ -1,0 +1,748 @@
+{% extends "base.html" %}
+
+{% block title %}Event Management - Admin{% endblock %}
+{% block header_title %}Event Management{% endblock %}
+{% block header_subtitle %}Create and configure events{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1400px; margin: 20px auto; padding: 0 20px;">
+    <!-- Event List -->
+    <div class="card" style="margin-bottom: 20px;">
+        <div class="card-header">
+            <h2 class="card-title">Events</h2>
+            <button class="btn btn-primary btn-sm" onclick="showCreateEvent()">Create New Event</button>
+        </div>
+        <div class="card-body">
+            <div id="eventsList">Loading...</div>
+        </div>
+    </div>
+
+    <!-- Create/Edit Event Form (hidden by default) -->
+    <div class="card" id="eventForm" style="display: none; margin-bottom: 20px;">
+        <div class="card-header">
+            <h2 class="card-title" id="eventFormTitle">Create New Event</h2>
+        </div>
+        <div class="card-body">
+            <form id="eventFormElement">
+                <input type="hidden" id="editEventId">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                    <div class="form-group">
+                        <label class="form-label required">Event Name</label>
+                        <input type="text" class="form-control" id="eventName" required placeholder="Charity Medical Screening March 2026">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label required">Event Date</label>
+                        <input type="date" class="form-control" id="eventDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Location</label>
+                        <input type="text" class="form-control" id="eventLocation" placeholder="Community Center - Main Hall">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Organization</label>
+                        <select class="form-control" id="eventOrgId">
+                            <option value="">-- No Organization --</option>
+                        </select>
+                        <small class="text-muted">If assigned, the event uses the org's medicine cabinet directly.</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Age Threshold (for ultrasound routing)</label>
+                        <input type="number" class="form-control" id="eventAgeThreshold" value="40" min="1" max="100">
+                    </div>
+                </div>
+                <div class="form-actions" style="margin-top: 15px;">
+                    <button type="submit" class="btn btn-primary" id="eventSubmitBtn">Create Event</button>
+                    <button type="button" class="btn btn-secondary" onclick="hideEventForm()">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Event Setup Panel (shown when editing an event) -->
+    <div id="eventSetupPanel" style="display: none;">
+        <h2 id="setupEventName" style="margin-bottom: 15px;"></h2>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+            <!-- Doctors -->
+            <div class="card">
+                <div class="card-header">
+                    <h3>Doctors</h3>
+                    <button class="btn btn-primary btn-sm" onclick="showAssignDoctors()">Assign Doctors</button>
+                </div>
+                <div class="card-body" id="eventDoctorsList" style="max-height: 300px; overflow-y: auto;">Loading...</div>
+            </div>
+
+            <!-- Ultrasound Rooms -->
+            <div class="card">
+                <div class="card-header">
+                    <h3>Ultrasound Rooms</h3>
+                    <button class="btn btn-primary btn-sm" onclick="showAddRoom()">+ Add Room</button>
+                </div>
+                <div class="card-body" id="eventRoomsList" style="max-height: 300px; overflow-y: auto;">Loading...</div>
+            </div>
+
+            <!-- Doctor Tables -->
+            <div class="card">
+                <div class="card-header">
+                    <h3>Doctor Tables</h3>
+                    <button class="btn btn-primary btn-sm" onclick="showAddTable()">+ Add Table</button>
+                </div>
+                <div class="card-body" id="eventTablesList" style="max-height: 300px; overflow-y: auto;">Loading...</div>
+            </div>
+
+            <!-- Staff -->
+            <div class="card">
+                <div class="card-header">
+                    <h3>Staff</h3>
+                    <button class="btn btn-primary btn-sm" onclick="showAssignStaff()">Assign Staff</button>
+                </div>
+                <div class="card-body" id="eventStaffList" style="max-height: 300px; overflow-y: auto;">Loading...</div>
+            </div>
+        </div>
+
+        <!-- Medicine Cabinet (full width) -->
+        <div class="card" style="margin-top: 20px;">
+            <div class="card-header">
+                <h3>Medicine Cabinet</h3>
+                <button class="btn btn-primary btn-sm" onclick="showAddMedicines()">Add Medicines</button>
+            </div>
+            <div class="card-body">
+                <div id="eventMedicinesList" style="max-height: 400px; overflow-y: auto;">Loading...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Assignment Modal -->
+<div id="assignModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000;">
+    <div style="background: white; max-width: 600px; margin: 50px auto; border-radius: 8px; max-height: 80vh; overflow-y: auto;">
+        <div class="card-header">
+            <h3 id="modalTitle">Assign Resources</h3>
+            <button class="btn btn-sm btn-secondary" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="card-body" id="modalBody">Loading...</div>
+        <div style="padding: 15px; text-align: right; border-top: 1px solid #eee;">
+            <button class="btn btn-primary" id="modalSaveBtn" onclick="saveAssignment()">Save</button>
+            <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let currentEventId = null;
+    let currentEventOrgId = null;
+    let modalType = null;
+
+    // =====================
+    // Event CRUD
+    // =====================
+
+    async function loadOrganizations() {
+        try {
+            const resp = await apiRequest('/org/api/organizations');
+            const select = document.getElementById('eventOrgId');
+            select.innerHTML = '<option value="">-- No Organization --</option>';
+            if (resp.success && resp.organizations) {
+                resp.organizations.forEach(o => {
+                    select.innerHTML += `<option value="${o.org_id}">${o.org_name}</option>`;
+                });
+            }
+        } catch (e) {
+            console.error('Error loading organizations:', e);
+        }
+    }
+
+    async function loadEvents() {
+        try {
+            const response = await apiRequest('/admin/api/events');
+            if (response.success) {
+                renderEvents(response.events);
+            }
+        } catch (error) {
+            console.error('Error loading events:', error);
+        }
+    }
+
+    function renderEvents(events) {
+        const container = document.getElementById('eventsList');
+        if (!events || events.length === 0) {
+            container.innerHTML = '<p>No events yet. Click "Create New Event" to get started.</p>';
+            return;
+        }
+
+        container.innerHTML = events.map(event => `
+            <div class="queue-item mb-2" style="border-left: 4px solid ${event.is_active ? '#28a745' : '#6c757d'}; padding: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: start;">
+                    <div>
+                        <strong style="font-size: 1.1em;">${event.event_name}</strong>
+                        ${event.is_active ? '<span class="badge badge-success">Active</span>' : `<span class="badge badge-secondary">${event.status || 'Inactive'}</span>`}
+                        <br>
+                        <small class="text-muted">Date: ${formatDate(event.event_date)} | Location: ${event.location || 'Not set'}${event.org_name ? ' | Org: ' + event.org_name : ''}</small><br>
+                        <small>Doctors: ${event.doctor_count || 0} | Medicines: ${event.medicine_count || 0} | Rooms: ${event.room_count || 0} | Tables: ${event.table_count || 0} | Staff: ${event.staff_count || 0} | Patients: ${event.patient_count || 0}</small>
+                    </div>
+                    <div style="white-space: nowrap;">
+                        <button class="btn btn-sm btn-primary" onclick="setupEvent(${event.config_id}, '${event.event_name.replace(/'/g, "\\'")}', ${event.org_id || 'null'})">Setup</button>
+                        ${event.is_active ?
+                            `<button class="btn btn-sm btn-danger" onclick="deactivateEvent(${event.config_id})">Deactivate</button>` :
+                            `<button class="btn btn-sm btn-success" onclick="activateEvent(${event.config_id})">Activate</button>`
+                        }
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function formatDate(dateStr) {
+        if (!dateStr) return 'N/A';
+        return new Date(dateStr).toLocaleDateString();
+    }
+
+    function showCreateEvent() {
+        document.getElementById('eventForm').style.display = 'block';
+        document.getElementById('eventFormTitle').textContent = 'Create New Event';
+        document.getElementById('eventSubmitBtn').textContent = 'Create Event';
+        document.getElementById('editEventId').value = '';
+        document.getElementById('eventFormElement').reset();
+    }
+
+    function hideEventForm() {
+        document.getElementById('eventForm').style.display = 'none';
+    }
+
+    document.getElementById('eventFormElement').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const eventId = document.getElementById('editEventId').value;
+        const orgVal = document.getElementById('eventOrgId').value;
+        const data = {
+            event_name: document.getElementById('eventName').value,
+            event_date: document.getElementById('eventDate').value,
+            location: document.getElementById('eventLocation').value || null,
+            age_threshold: parseInt(document.getElementById('eventAgeThreshold').value) || 40,
+            org_id: orgVal ? parseInt(orgVal) : null
+        };
+
+        try {
+            let response;
+            if (eventId) {
+                response = await apiRequest(`/admin/api/events/${eventId}`, {method: 'PUT', body: JSON.stringify(data)});
+            } else {
+                response = await apiRequest('/admin/api/events', {method: 'POST', body: JSON.stringify(data)});
+            }
+            if (response.success) {
+                showAlert(eventId ? 'Event updated!' : 'Event created!', 'success');
+                hideEventForm();
+                loadEvents();
+            }
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    });
+
+    async function activateEvent(eventId) {
+        try {
+            const response = await apiRequest(`/admin/api/events/${eventId}/activate`, {method: 'POST'});
+            if (response.success) {
+                showAlert('Event activated!', 'success');
+                loadEvents();
+            }
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    async function deactivateEvent(eventId) {
+        if (!confirm('Are you sure you want to deactivate this event?')) return;
+        try {
+            const response = await apiRequest(`/admin/api/events/${eventId}/deactivate`, {method: 'POST'});
+            if (response.success) {
+                showAlert('Event deactivated', 'success');
+                loadEvents();
+            }
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    // =====================
+    // Event Setup
+    // =====================
+
+    function setupEvent(eventId, eventName, orgId) {
+        currentEventId = eventId;
+        currentEventOrgId = orgId;
+        document.getElementById('eventSetupPanel').style.display = 'block';
+        document.getElementById('setupEventName').textContent = 'Setup: ' + eventName;
+        loadEventResources();
+    }
+
+    async function loadEventResources() {
+        if (!currentEventId) return;
+        await Promise.all([
+            loadEventDoctors(),
+            loadEventRooms(),
+            loadEventTables(),
+            loadEventStaff(),
+            loadEventMedicines()
+        ]);
+    }
+
+    async function loadEventDoctors() {
+        const response = await apiRequest(`/admin/api/events/${currentEventId}/doctors`);
+        const container = document.getElementById('eventDoctorsList');
+        if (response.success && response.doctors.length > 0) {
+            container.innerHTML = response.doctors.map(d => `
+                <div style="padding: 5px 0; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
+                    <span>${d.doctor_name} <small class="text-muted">(${d.specialty || 'General'})</small></span>
+                    <button class="btn btn-sm btn-danger" onclick="removeDoctor(${d.doctor_id})">Remove</button>
+                </div>
+            `).join('');
+        } else {
+            container.innerHTML = '<p class="text-muted">No doctors assigned yet.</p>';
+        }
+    }
+
+    async function loadEventRooms() {
+        const response = await apiRequest(`/admin/api/events/${currentEventId}/rooms`);
+        const container = document.getElementById('eventRoomsList');
+        if (response.success && response.rooms.length > 0) {
+            container.innerHTML = response.rooms.map(r => `
+                <div style="padding: 5px 0; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
+                    <span>
+                        <strong>${r.room_number}</strong> - ${r.location || 'No location'}<br>
+                        <small>
+                            Doctor: ${r.doctor_name ? `<span class="badge badge-primary">${r.doctor_name}</span>` : '<span class="badge badge-secondary">Not assigned</span>'}
+                            Staff: ${r.staff_name ? `<span class="badge badge-info">${r.staff_name}</span>` : '<span class="badge badge-secondary">Not assigned</span>'}
+                        </small>
+                    </span>
+                    <span>
+                        <button class="btn btn-sm btn-primary" onclick="showEditRoom(${r.room_id})">Edit</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteRoom(${r.room_id}, '${(r.room_number||'').replace(/'/g,"\\'")}')">Delete</button>
+                    </span>
+                </div>
+            `).join('');
+        } else {
+            container.innerHTML = '<p class="text-muted">No rooms yet. Click "+ Add Room" to create one.</p>';
+        }
+    }
+
+    async function loadEventTables() {
+        const response = await apiRequest(`/admin/api/events/${currentEventId}/tables`);
+        const container = document.getElementById('eventTablesList');
+        if (response.success && response.tables.length > 0) {
+            container.innerHTML = response.tables.map(t => `
+                <div style="padding: 5px 0; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center;">
+                    <span>
+                        <strong>${t.table_number}</strong> ${t.table_name ? '- ' + t.table_name : ''}
+                        ${t.location ? `<small class="text-muted">(${t.location})</small>` : ''}
+                        ${t.doctor_name ? `<span class="badge badge-primary">${t.doctor_name}</span>` : '<span class="badge badge-secondary">No doctor</span>'}
+                    </span>
+                    <span>
+                        <button class="btn btn-sm btn-primary" onclick="showEditTable(${t.table_id})">Edit</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteTable(${t.table_id}, '${(t.table_number||'').replace(/'/g,"\\'")}')">Delete</button>
+                    </span>
+                </div>
+            `).join('');
+        } else {
+            container.innerHTML = '<p class="text-muted">No tables yet. Click "+ Add Table" to create one.</p>';
+        }
+    }
+
+    async function loadEventStaff() {
+        const response = await apiRequest(`/admin/api/events/${currentEventId}/staff`);
+        const container = document.getElementById('eventStaffList');
+        if (response.success && response.staff.length > 0) {
+            container.innerHTML = response.staff.map(s => `
+                <div style="padding: 5px 0; border-bottom: 1px solid #eee;">
+                    <strong>${s.full_name}</strong> <span class="badge badge-secondary">${s.role_at_event || s.role}</span>
+                </div>
+            `).join('');
+        } else {
+            container.innerHTML = '<p class="text-muted">No staff assigned yet.</p>';
+        }
+    }
+
+    async function loadEventMedicines() {
+        const container = document.getElementById('eventMedicinesList');
+        let response;
+
+        // If event has an org, show org's cabinet instead
+        if (currentEventOrgId) {
+            response = await apiRequest(`/org/api/${currentEventOrgId}/medicines`);
+            // Hide the "Add Medicines" button since org cabinet is managed separately
+            const addBtn = container.closest('.card').querySelector('.btn-primary');
+            if (addBtn) addBtn.style.display = 'none';
+            // Add a note
+            const header = container.closest('.card').querySelector('.card-header h3');
+            if (header) header.innerHTML = 'Medicine Cabinet <small style="font-weight:normal; color:#666;">(from organization)</small>';
+        } else {
+            response = await apiRequest(`/admin/api/events/${currentEventId}/medicines`);
+            const addBtn = container.closest('.card').querySelector('.btn-primary');
+            if (addBtn) addBtn.style.display = '';
+            const header = container.closest('.card').querySelector('.card-header h3');
+            if (header) header.textContent = 'Medicine Cabinet';
+        }
+
+        if (response.success && response.medicines.length > 0) {
+            container.innerHTML = `
+                <table style="width: 100%; border-collapse: collapse;">
+                    <thead><tr style="background: #f5f5f5;">
+                        <th style="padding: 8px; text-align: left;">Medicine</th>
+                        <th style="padding: 8px; text-align: left;">Unit</th>
+                        <th style="padding: 8px; text-align: right;">Stock</th>
+                        <th style="padding: 8px; text-align: right;">Reserved</th>
+                        <th style="padding: 8px; text-align: right;">Available</th>
+                    </tr></thead>
+                    <tbody>
+                    ${response.medicines.map(m => `
+                        <tr style="border-bottom: 1px solid #eee;">
+                            <td style="padding: 6px 8px;">${m.medicine_name}</td>
+                            <td style="padding: 6px 8px;">${m.unit || '-'}</td>
+                            <td style="padding: 6px 8px; text-align: right;">${m.stock_quantity}</td>
+                            <td style="padding: 6px 8px; text-align: right;">${m.reserved_quantity || 0}</td>
+                            <td style="padding: 6px 8px; text-align: right; font-weight: bold;">${m.stock_quantity - (m.reserved_quantity || 0)}</td>
+                        </tr>
+                    `).join('')}
+                    </tbody>
+                </table>
+            `;
+        } else {
+            container.innerHTML = '<p class="text-muted">No medicines in cabinet yet.</p>';
+        }
+    }
+
+    // =====================
+    // Assignment Modals
+    // =====================
+
+    function closeModal() {
+        document.getElementById('assignModal').style.display = 'none';
+        // Reset save button to default handler
+        document.getElementById('modalSaveBtn').onclick = saveAssignment;
+    }
+
+    async function showAssignDoctors() {
+        modalType = 'doctors';
+        document.getElementById('modalTitle').textContent = 'Assign Doctors';
+        document.getElementById('assignModal').style.display = 'block';
+        const response = await apiRequest('/admin/api/master/doctors');
+        const existing = await apiRequest(`/admin/api/events/${currentEventId}/doctors`);
+        const existingIds = (existing.doctors || []).map(d => d.doctor_id);
+
+        document.getElementById('modalBody').innerHTML = (response.doctors || []).map(d => `
+            <label style="display: block; padding: 8px; border-bottom: 1px solid #eee; cursor: pointer;">
+                <input type="checkbox" value="${d.doctor_id}" ${existingIds.includes(d.doctor_id) ? 'checked' : ''}>
+                ${d.doctor_name} <small class="text-muted">(${d.specialty || 'General'})</small>
+            </label>
+        `).join('');
+    }
+
+    // =====================
+    // Per-Event Tables & Rooms
+    // =====================
+
+    function renderRoomForm(room, nextNum, doctors, staff) {
+        const r = room || {};
+        return `
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label required">Room Number</label>
+                <input type="text" class="form-control" id="roomNumber" value="${r.room_number || 'US-' + nextNum}" required>
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label">Location</label>
+                <input type="text" class="form-control" id="roomLocation" value="${r.location || ''}" placeholder="e.g., Building A - Room 101">
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label">Assign Doctor (performs ultrasound)</label>
+                <select class="form-control" id="roomDoctorId">
+                    <option value="">-- No Doctor --</option>
+                    ${doctors.map(d => `<option value="${d.doctor_id}" ${d.doctor_id === r.assigned_doctor_id ? 'selected' : ''}>${d.doctor_name} (${d.specialty || 'General'})</option>`).join('')}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Assign Staff (records results)</label>
+                <select class="form-control" id="roomStaffId">
+                    <option value="">-- No Staff --</option>
+                    ${staff.map(s => `<option value="${s.user_id}" ${s.user_id === r.assigned_staff_id ? 'selected' : ''}>${s.full_name} (${s.role_at_event || s.role})</option>`).join('')}
+                </select>
+            </div>
+            <input type="hidden" id="editRoomId" value="${r.room_id || ''}">
+        `;
+    }
+
+    async function showAddRoom() {
+        modalType = 'create_room';
+        document.getElementById('modalTitle').textContent = 'Add Ultrasound Room';
+        document.getElementById('assignModal').style.display = 'block';
+        document.getElementById('modalSaveBtn').onclick = saveRoom;
+
+        const [existing, doctorsResp, staffResp] = await Promise.all([
+            apiRequest(`/admin/api/events/${currentEventId}/rooms`),
+            apiRequest(`/admin/api/events/${currentEventId}/doctors`),
+            apiRequest(`/admin/api/events/${currentEventId}/staff`)
+        ]);
+        const nextNum = (existing.rooms || []).length + 1;
+        document.getElementById('modalBody').innerHTML = renderRoomForm(null, nextNum, doctorsResp.doctors || [], staffResp.staff || []);
+    }
+
+    async function showEditRoom(roomId) {
+        modalType = 'edit_room';
+        document.getElementById('modalTitle').textContent = 'Edit Room';
+        document.getElementById('assignModal').style.display = 'block';
+        document.getElementById('modalSaveBtn').onclick = saveRoom;
+
+        const [roomsResp, doctorsResp, staffResp] = await Promise.all([
+            apiRequest(`/admin/api/events/${currentEventId}/rooms`),
+            apiRequest(`/admin/api/events/${currentEventId}/doctors`),
+            apiRequest(`/admin/api/events/${currentEventId}/staff`)
+        ]);
+        const r = (roomsResp.rooms || []).find(x => x.room_id === roomId);
+        if (!r) { showAlert('Room not found', 'error'); return; }
+        document.getElementById('modalBody').innerHTML = renderRoomForm(r, 0, doctorsResp.doctors || [], staffResp.staff || []);
+    }
+
+    async function saveRoom() {
+        const roomId = document.getElementById('editRoomId').value;
+        const doctorVal = document.getElementById('roomDoctorId').value;
+        const staffVal = document.getElementById('roomStaffId').value;
+        const data = {
+            room_number: document.getElementById('roomNumber').value,
+            location: document.getElementById('roomLocation').value || null,
+            assigned_doctor_id: doctorVal ? parseInt(doctorVal) : null,
+            assigned_staff_id: staffVal ? parseInt(staffVal) : null
+        };
+        if (!data.room_number) { showAlert('Room number is required', 'error'); return; }
+
+        try {
+            if (roomId) {
+                await apiRequest(`/admin/api/events/${currentEventId}/rooms/${roomId}`, {
+                    method: 'PUT', body: JSON.stringify(data)
+                });
+                showAlert('Room updated!', 'success');
+            } else {
+                await apiRequest(`/admin/api/events/${currentEventId}/rooms`, {
+                    method: 'POST', body: JSON.stringify(data)
+                });
+                showAlert('Room created!', 'success');
+            }
+            closeModal();
+            loadEventRooms();
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    async function deleteRoom(roomId, roomNumber) {
+        if (!confirm(`Delete room "${roomNumber}" from this event?`)) return;
+        try {
+            const resp = await apiRequest(`/admin/api/events/${currentEventId}/rooms/${roomId}`, { method: 'DELETE' });
+            showAlert(resp.message || 'Room removed', 'success');
+            loadEventRooms();
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    async function showAddTable() {
+        modalType = 'create_table';
+        document.getElementById('modalTitle').textContent = 'Add Doctor Table';
+        document.getElementById('assignModal').style.display = 'block';
+        document.getElementById('modalSaveBtn').onclick = saveTable;
+
+        // Auto-suggest next table number and load event doctors
+        const [existing, doctorsResp] = await Promise.all([
+            apiRequest(`/admin/api/events/${currentEventId}/tables`),
+            apiRequest(`/admin/api/events/${currentEventId}/doctors`)
+        ]);
+        const nextNum = (existing.tables || []).length + 1;
+        const doctors = doctorsResp.doctors || [];
+
+        document.getElementById('modalBody').innerHTML = `
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label required">Table Number</label>
+                <input type="text" class="form-control" id="tableNumber" value="T${nextNum}" required>
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label">Table Name</label>
+                <input type="text" class="form-control" id="tableName" placeholder="e.g., Table ${nextNum}">
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label">Location</label>
+                <input type="text" class="form-control" id="tableLocation" placeholder="e.g., Main Hall - Left side">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Assign Doctor</label>
+                <select class="form-control" id="tableDoctorId">
+                    <option value="">-- No Doctor --</option>
+                    ${doctors.map(d => `<option value="${d.doctor_id}">${d.doctor_name} (${d.specialty || 'General'})</option>`).join('')}
+                </select>
+            </div>
+            <input type="hidden" id="editTableId" value="">
+        `;
+    }
+
+    async function showEditTable(tableId) {
+        modalType = 'edit_table';
+        document.getElementById('modalTitle').textContent = 'Edit Table';
+        document.getElementById('assignModal').style.display = 'block';
+        document.getElementById('modalSaveBtn').onclick = saveTable;
+
+        // Load current tables data and doctors
+        const [tablesResp, doctorsResp] = await Promise.all([
+            apiRequest(`/admin/api/events/${currentEventId}/tables`),
+            apiRequest(`/admin/api/events/${currentEventId}/doctors`)
+        ]);
+        const t = (tablesResp.tables || []).find(x => x.table_id === tableId);
+        const doctors = doctorsResp.doctors || [];
+        if (!t) { showAlert('Table not found', 'error'); return; }
+
+        document.getElementById('modalBody').innerHTML = `
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label required">Table Number</label>
+                <input type="text" class="form-control" id="tableNumber" value="${t.table_number || ''}" required>
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label">Table Name</label>
+                <input type="text" class="form-control" id="tableName" value="${t.table_name || ''}">
+            </div>
+            <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label">Location</label>
+                <input type="text" class="form-control" id="tableLocation" value="${t.location || ''}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Assign Doctor</label>
+                <select class="form-control" id="tableDoctorId">
+                    <option value="">-- No Doctor --</option>
+                    ${doctors.map(d => `<option value="${d.doctor_id}" ${d.doctor_id === t.assigned_doctor_id ? 'selected' : ''}>${d.doctor_name} (${d.specialty || 'General'})</option>`).join('')}
+                </select>
+            </div>
+            <input type="hidden" id="editTableId" value="${tableId}">
+        `;
+    }
+
+    async function saveTable() {
+        const tableId = document.getElementById('editTableId').value;
+        const doctorVal = document.getElementById('tableDoctorId').value;
+        const data = {
+            table_number: document.getElementById('tableNumber').value,
+            table_name: document.getElementById('tableName').value || null,
+            location: document.getElementById('tableLocation').value || null,
+            assigned_doctor_id: doctorVal ? parseInt(doctorVal) : null
+        };
+        if (!data.table_number) { showAlert('Table number is required', 'error'); return; }
+
+        try {
+            if (tableId) {
+                await apiRequest(`/admin/api/events/${currentEventId}/tables/${tableId}`, {
+                    method: 'PUT', body: JSON.stringify(data)
+                });
+                showAlert('Table updated!', 'success');
+            } else {
+                await apiRequest(`/admin/api/events/${currentEventId}/tables`, {
+                    method: 'POST', body: JSON.stringify(data)
+                });
+                showAlert('Table created!', 'success');
+            }
+            closeModal();
+            loadEventTables();
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    async function deleteTable(tableId, tableNumber) {
+        if (!confirm(`Delete table "${tableNumber}" from this event?`)) return;
+        try {
+            const resp = await apiRequest(`/admin/api/events/${currentEventId}/tables/${tableId}`, { method: 'DELETE' });
+            showAlert(resp.message || 'Table removed', 'success');
+            loadEventTables();
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    async function showAssignStaff() {
+        modalType = 'staff';
+        document.getElementById('modalTitle').textContent = 'Assign Staff';
+        document.getElementById('assignModal').style.display = 'block';
+        const response = await apiRequest('/admin/api/users');
+        const existing = await apiRequest(`/admin/api/events/${currentEventId}/staff`);
+        const existingIds = (existing.staff || []).map(s => s.user_id);
+
+        document.getElementById('modalBody').innerHTML = (response.users || []).map(u => `
+            <label style="display: block; padding: 8px; border-bottom: 1px solid #eee; cursor: pointer;">
+                <input type="checkbox" value="${u.user_id}" ${existingIds.includes(u.user_id) ? 'checked' : ''}>
+                ${u.full_name} <span class="badge badge-secondary">${u.role}</span>
+            </label>
+        `).join('');
+    }
+
+    async function showAddMedicines() {
+        modalType = 'medicines';
+        document.getElementById('modalTitle').textContent = 'Add Medicines to Cabinet';
+        document.getElementById('assignModal').style.display = 'block';
+        const response = await apiRequest('/admin/api/master/medicines');
+        const existing = await apiRequest(`/admin/api/events/${currentEventId}/medicines`);
+        const existingMap = {};
+        (existing.medicines || []).forEach(m => { existingMap[m.medicine_id] = m.stock_quantity; });
+
+        document.getElementById('modalBody').innerHTML = (response.medicines || []).map(m => `
+            <div style="padding: 6px 8px; border-bottom: 1px solid #eee; display: flex; align-items: center; gap: 10px;">
+                <input type="checkbox" class="med-check" value="${m.medicine_id}" ${existingMap[m.medicine_id] !== undefined ? 'checked' : ''}>
+                <span style="flex: 1;">${m.medicine_name} <small class="text-muted">(${m.unit})</small></span>
+                <input type="number" class="form-control med-qty" data-med-id="${m.medicine_id}"
+                       style="width: 100px;" min="0" placeholder="Qty"
+                       value="${existingMap[m.medicine_id] || ''}">
+            </div>
+        `).join('');
+    }
+
+    async function saveAssignment() {
+        try {
+            if (modalType === 'doctors') {
+                const ids = [...document.querySelectorAll('#modalBody input:checked')].map(cb => parseInt(cb.value));
+                await apiRequest(`/admin/api/events/${currentEventId}/doctors`, {
+                    method: 'POST', body: JSON.stringify({doctor_ids: ids})
+                });
+            } else if (modalType === 'staff') {
+                const ids = [...document.querySelectorAll('#modalBody input:checked')].map(cb => parseInt(cb.value));
+                await apiRequest(`/admin/api/events/${currentEventId}/staff`, {
+                    method: 'POST', body: JSON.stringify({user_ids: ids})
+                });
+            } else if (modalType === 'medicines') {
+                const medicines = [];
+                document.querySelectorAll('.med-check:checked').forEach(cb => {
+                    const medId = parseInt(cb.value);
+                    const qtyInput = document.querySelector(`.med-qty[data-med-id="${medId}"]`);
+                    const qty = parseInt(qtyInput?.value) || 0;
+                    medicines.push({medicine_id: medId, stock_quantity: qty});
+                });
+                await apiRequest(`/admin/api/events/${currentEventId}/medicines`, {
+                    method: 'POST', body: JSON.stringify({medicines: medicines})
+                });
+            }
+
+            showAlert('Assignment saved!', 'success');
+            closeModal();
+            loadEventResources();
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    async function removeDoctor(doctorId) {
+        if (!confirm('Remove this doctor from the event?')) return;
+        try {
+            await apiRequest(`/admin/api/events/${currentEventId}/doctors/${doctorId}`, {method: 'DELETE'});
+            loadEventDoctors();
+        } catch (error) {
+            showAlert('Error: ' + error.message, 'error');
+        }
+    }
+
+    // Initial load
+    loadOrganizations();
+    loadEvents();
+</script>
+{% endblock %}

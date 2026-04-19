@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pharmacy Interface - Charity Medical System</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="header">
+        <h1 class="header-title">Pharmacy Interface</h1>
+        <p class="header-subtitle">Prescription Fulfillment & Dispensing</p>
+        <nav class="nav">
+            <a href="/receptionist" class="nav-link">Receptionist</a>
+            <a href="/doctor" class="nav-link">Doctor</a>
+            <a href="/ultrasound" class="nav-link">Ultrasound</a>
+            <a href="/pharmacy" class="nav-link active">Pharmacy</a>
+            <a href="/dashboard" class="nav-link">Dashboard</a>
+        </nav>
+    </div>
+
+    <div class="container">
+        <!-- Low Stock Alert -->
+        <div class="card mb-3" id="lowStockCard" style="display: none; border-left: 4px solid var(--danger-color);">
+            <div class="card-header" style="background-color: #f8d7da;">
+                <h2 class="card-title" style="color: var(--danger-color);">Low Stock Medicines</h2>
+            </div>
+            <div class="card-body">
+                <div id="lowStockList"></div>
+            </div>
+        </div>
+
+        <!-- Status Filter Tabs -->
+        <div class="card mb-3">
+            <div class="card-header">
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <button class="btn btn-secondary status-tab active" data-status="">All</button>
+                    <button class="btn btn-secondary status-tab" data-status="Pending">Pending</button>
+                    <button class="btn btn-secondary status-tab" data-status="Printed">Printed</button>
+                    <span class="badge badge-warning" id="pendingCount" style="margin-left: auto;">0</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Left Column: Prescription Queue -->
+            <div class="col-half">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Prescription Queue</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="prescriptionQueue" style="max-height: 600px; overflow-y: auto;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Prescription Details -->
+            <div class="col-half">
+                <div class="card" id="prescriptionDetailsCard" style="display: none;">
+                    <div class="card-header">
+                        <h2 class="card-title">Prescription Details</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="prescriptionDetails"></div>
+
+                        <hr>
+
+                        <div id="dispenseSection"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Prescription Details Modal -->
+    <div id="prescriptionModal" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 10000;">
+        <div class="card" style="max-width: 600px; max-height: 80vh; overflow-y: auto; margin: 20px;">
+            <div class="card-header">
+                <h2 class="card-title">Prescription Details</h2>
+                <button onclick="closeModal()" style="float: right; background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            </div>
+            <div class="card-body">
+                <div id="modalPrescriptionDetails"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/common.js"></script>
+    <script>
+        let currentStatus = '';
+        let selectedPrescription = null;
+
+        // Load prescription queue
+        async function loadPrescriptionQueue() {
+            try {
+                const statusParam = currentStatus ? `?status=${currentStatus}` : '';
+                const response = await apiRequest(`/api/pharmacy-queue${statusParam}`);
+
+                const container = document.getElementById('prescriptionQueue');
+
+                if (response.success && response.queue && response.queue.length > 0) {
+                    container.innerHTML = response.queue.map(item => `
+                        <div class="queue-item mb-2" onclick="selectPrescription(${JSON.stringify(item).replace(/"/g, '&quot;')})" style="cursor: pointer;">
+                            <div style="display: flex; justify-content: space-between; align-items: start;">
+                                <div>
+                                    <strong>${item.patient_name}</strong>
+                                    <small>(${item.patient_age}y, ${item.patient_gender})</small><br>
+                                    <small class="text-muted">Doctor: ${item.doctor_name}</small><br>
+                                    <small><strong>Diagnosis:</strong> ${item.diagnosis}</small><br>
+                                    ${getStatusBadge(item.status)}
+                                    ${item.printed_by ? `<br><small>By: ${item.printed_by}</small>` : ''}
+                                </div>
+                                <div class="text-right">
+                                    <small class="text-muted">${formatDateTime(item.created_at)}</small>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    container.innerHTML = '<p class="text-center">No prescriptions in queue</p>';
+                }
+
+                // Update pending count
+                updatePendingCount();
+            } catch (error) {
+                console.error('Error loading prescription queue:', error);
+            }
+        }
+
+        // Update pending count
+        async function updatePendingCount() {
+            try {
+                const response = await apiRequest('/api/pharmacy-queue?status=Pending');
+                const count = response.queue ? response.queue.length : 0;
+                document.getElementById('pendingCount').textContent = count;
+            } catch (error) {
+                console.error('Error updating pending count:', error);
+            }
+        }
+
+        // Select prescription
+        async function selectPrescription(item) {
+            selectedPrescription = item;
+
+            // Load full prescription details
+            try {
+                const response = await apiRequest(`/api/prescription/${item.prescription_id}`);
+
+                if (response.success && response.prescription) {
+                    displayPrescriptionDetails(response.prescription);
+                }
+            } catch (error) {
+                console.error('Error loading prescription details:', error);
+                showAlert('Error loading prescription details', 'error');
+            }
+        }
+
+        // Display prescription details
+        function displayPrescriptionDetails(prescription) {
+            const card = document.getElementById('prescriptionDetailsCard');
+            const detailsDiv = document.getElementById('prescriptionDetails');
+            const dispenseDiv = document.getElementById('dispenseSection');
+
+            card.style.display = 'block';
+
+            detailsDiv.innerHTML = `
+                <div class="mb-3">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem;">Patient Information</h3>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <strong>Name:</strong> ${prescription.patient_name}
+                        </div>
+                        <div class="form-group">
+                            <strong>Age:</strong> ${prescription.patient_age}y
+                        </div>
+                    </div>
+                    <div><strong>Gender:</strong> ${prescription.patient_gender}</div>
+                    <div><strong>National ID:</strong> ${prescription.patient_national_id}</div>
+                </div>
+
+                <div class="mb-3">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem;">Prescription Information</h3>
+                    <div><strong>Doctor:</strong> ${prescription.doctor_name}</div>
+                    <div><strong>Date:</strong> ${formatDateTime(prescription.created_at)}</div>
+                    ${prescription.chief_complaint ? `<div><strong>Chief Complaint:</strong> ${prescription.chief_complaint}</div>` : ''}
+                    <div><strong>Diagnosis:</strong> ${prescription.diagnosis}</div>
+                    ${prescription.notes ? `<div><strong>Notes:</strong> ${prescription.notes}</div>` : ''}
+                </div>
+
+                <div class="mb-3">
+                    <h3 style="font-size: 1.1rem; margin-bottom: 0.5rem;">Medicines</h3>
+                    ${prescription.items && prescription.items.length > 0 ? prescription.items.map(item => `
+                        <div class="queue-item mb-2">
+                            <strong>${item.medicine_name}</strong><br>
+                            <small>Quantity: ${item.quantity}</small><br>
+                            ${item.dosage ? `<small>Dosage: ${item.dosage}</small><br>` : ''}
+                            ${item.frequency ? `<small>Frequency: ${item.frequency}</small><br>` : ''}
+                            ${item.duration ? `<small>Duration: ${item.duration}</small>` : ''}
+                        </div>
+                    `).join('') : '<p class="text-center">No medicines</p>'}
+                </div>
+            `;
+
+            // Show dispense button if status is Pending
+            if (selectedPrescription.status === 'Pending') {
+                dispenseDiv.innerHTML = `
+                    <div class="form-group">
+                        <label class="form-label">Pharmacist Name</label>
+                        <input type="text" class="form-control" id="pharmacistName" placeholder="Your name">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Notes (Optional)</label>
+                        <textarea class="form-control" id="dispenseNotes" rows="2" placeholder="Any special notes..."></textarea>
+                    </div>
+                    <button class="btn btn-success btn-lg btn-block" onclick="dispensePrescription()">
+                        Print & Dispense
+                    </button>
+                `;
+            } else {
+                dispenseDiv.innerHTML = `
+                    <div class="alert alert-success">
+                        This prescription has been dispensed
+                        ${selectedPrescription.printed_by ? `<br><strong>By:</strong> ${selectedPrescription.printed_by}` : ''}
+                        ${selectedPrescription.dispensed_at ? `<br><strong>At:</strong> ${formatDateTime(selectedPrescription.dispensed_at)}` : ''}
+                    </div>
+                `;
+            }
+        }
+
+        // Dispense prescription
+        async function dispensePrescription() {
+            const pharmacistName = document.getElementById('pharmacistName').value.trim();
+            const notes = document.getElementById('dispenseNotes').value.trim();
+
+            if (!pharmacistName) {
+                showAlert('Please enter pharmacist name', 'error');
+                return;
+            }
+
+            try {
+                const response = await apiRequest(`/api/pharmacy/dispense/${selectedPrescription.prescription_id}`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        printed_by: pharmacistName,
+                        notes: notes || null
+                    })
+                });
+
+                if (response.success) {
+                    showAlert('Prescription dispensed successfully!', 'success');
+
+                    // Reset and reload
+                    document.getElementById('prescriptionDetailsCard').style.display = 'none';
+                    selectedPrescription = null;
+                    loadPrescriptionQueue();
+
+                    // Print prescription (would open print dialog in real implementation)
+                    // window.print();
+                }
+            } catch (error) {
+                showAlert('Error dispensing prescription: ' + error.message, 'error');
+            }
+        }
+
+        // Load low stock medicines
+        async function loadLowStockMedicines() {
+            try {
+                const response = await apiRequest('/api/medicines/low-stock?threshold=100');
+
+                const card = document.getElementById('lowStockCard');
+                const listDiv = document.getElementById('lowStockList');
+
+                if (response.success && response.medicines && response.medicines.length > 0) {
+                    card.style.display = 'block';
+                    listDiv.innerHTML = response.medicines.map(medicine => `
+                        <div class="queue-item mb-2">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <strong>${medicine.medicine_name}</strong><br>
+                                    <small>${medicine.description || 'No description'}</small>
+                                </div>
+                                <span class="badge badge-danger">Stock: ${medicine.stock_quantity}</span>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    card.style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Error loading low stock medicines:', error);
+            }
+        }
+
+        // Status tab switching
+        document.querySelectorAll('.status-tab').forEach(tab => {
+            tab.addEventListener('click', (e) => {
+                // Update active tab
+                document.querySelectorAll('.status-tab').forEach(t => t.classList.remove('active'));
+                e.target.classList.add('active');
+
+                // Update current status and reload
+                currentStatus = e.target.dataset.status;
+                loadPrescriptionQueue();
+            });
+        });
+
+        // Close modal
+        function closeModal() {
+            document.getElementById('prescriptionModal').classList.add('hidden');
+            document.getElementById('prescriptionModal').style.display = 'none';
+        }
+
+        // Initial load
+        loadPrescriptionQueue();
+        loadLowStockMedicines();
+
+        // Auto-refresh every 15 seconds (pharmacy needs faster updates)
+        setupAutoRefresh(() => {
+            loadPrescriptionQueue();
+            loadLowStockMedicines();
+        }, 15000);
+    </script>
+
+    <style>
+        .status-tab {
+            padding: 8px 16px;
+            border: 1px solid var(--gray-300);
+            background: white;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .status-tab:hover {
+            background: var(--gray-100);
+        }
+
+        .status-tab.active {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+    </style>
+</body>
+</html>

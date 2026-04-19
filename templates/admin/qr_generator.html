@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% block title %}QR Code Generator{% endblock %}
+{% block header_title %}QR Code Bulk Generator{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1200px; margin: 20px auto; padding: 0 20px;">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+        <!-- Left Column -->
+        <div>
+            <div class="card">
+                <div class="card-header"><h3>Generate QR Codes</h3></div>
+                <div class="card-body">
+                    <form id="generateQRForm">
+                        <div class="form-group">
+                            <label>Quantity (max 1000)</label>
+                            <input type="number" id="qrQuantity" class="form-control" min="1" max="1000" value="50" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="width: 100%;">Generate QR Codes</button>
+                    </form>
+
+                    <div id="generatedQRInfo" style="display: none; background: #d4edda; padding: 15px; border-radius: 5px; margin-top: 15px;">
+                        <strong>Success!</strong> Generated <span id="generatedCount">0</span> QR codes.
+                        <button onclick="downloadPDF()" class="btn btn-success" style="width: 100%; margin-top: 10px;">
+                            Download PDF for Printing
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top: 20px;">
+                <div class="card-header"><h3>QR Code Inventory</h3></div>
+                <div class="card-body">
+                    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+                        <div class="stat-card">
+                            <h4>Available</h4>
+                            <div class="stat-value" id="availableQR">0</div>
+                        </div>
+                        <div class="stat-card">
+                            <h4>Assigned</h4>
+                            <div class="stat-value" id="assignedQR">0</div>
+                        </div>
+                        <div class="stat-card">
+                            <h4>Used</h4>
+                            <div class="stat-value" id="usedQR">0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column -->
+        <div>
+            <div class="card">
+                <div class="card-header"><h3>Preview QR Code</h3></div>
+                <div class="card-body" style="text-align: center;">
+                    <input type="text" id="previewData" class="form-control" placeholder="Enter QR code data to preview">
+                    <button onclick="previewQR()" class="btn btn-secondary" style="width: 100%; margin-top: 10px;">Generate Preview</button>
+                    <div id="qrPreview" style="margin-top: 15px;"></div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top: 20px;">
+                <div class="card-header"><h3>Recently Generated</h3></div>
+                <div class="card-body">
+                    <div id="recentQRList" style="max-height: 300px; overflow-y: auto;">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let generatedQRCodes = [];
+
+    document.getElementById('generateQRForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const quantity = parseInt(document.getElementById('qrQuantity').value);
+
+        if (quantity < 1 || quantity > 1000) {
+            alert('Quantity must be between 1 and 1000');
+            return;
+        }
+
+        const response = await apiRequest('/admin/api/qr-codes/bulk-generate', {
+            method: 'POST',
+            body: JSON.stringify({ quantity })
+        });
+
+        if (response.success) {
+            generatedQRCodes = response.qr_codes;
+            document.getElementById('generatedCount').textContent = response.quantity;
+            document.getElementById('generatedQRInfo').style.display = 'block';
+            loadInventoryStats();
+            loadRecentQRCodes();
+        }
+    });
+
+    async function downloadPDF() {
+        if (!generatedQRCodes.length) {
+            alert('No QR codes to download');
+            return;
+        }
+
+        const response = await fetch('/admin/api/qr-codes/generate-pdf', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ qr_codes: generatedQRCodes })
+        });
+
+        if (response.ok) {
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `qr_codes_${generatedQRCodes.length}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            window.URL.revokeObjectURL(url);
+        }
+    }
+
+    async function previewQR() {
+        const data = document.getElementById('previewData').value;
+        if (!data) {
+            alert('Please enter QR code data');
+            return;
+        }
+
+        const response = await apiRequest('/admin/api/qr-codes/generate-image', {
+            method: 'POST',
+            body: JSON.stringify({ data })
+        });
+
+        if (response.success) {
+            document.getElementById('qrPreview').innerHTML = `
+                <img src="${response.image}" alt="QR Code" style="max-width: 100%; border: 1px solid #ddd; padding: 10px;">
+                <p style="margin-top: 10px; font-family: monospace;">${data}</p>
+            `;
+        }
+    }
+
+    async function loadInventoryStats() {
+        const response = await apiRequest('/admin/api/qr-codes/inventory');
+        if (response.success) {
+            document.getElementById('availableQR').textContent = response.statistics.Available || 0;
+            document.getElementById('assignedQR').textContent = response.statistics.Assigned || 0;
+            document.getElementById('usedQR').textContent = response.statistics.Used || 0;
+        }
+    }
+
+    async function loadRecentQRCodes() {
+        const response = await apiRequest('/admin/api/qr-codes/inventory');
+        if (response.success && response.recent_available) {
+            const list = document.getElementById('recentQRList');
+            list.innerHTML = response.recent_available.slice(0, 10).map(qr => `
+                <div style="border-bottom: 1px solid #eee; padding: 8px;">
+                    <code>${qr.qr_code_data}</code>
+                    <br><small style="color: #999;">${formatDateTime(qr.generated_at)}</small>
+                </div>
+            `).join('');
+        }
+    }
+
+    loadInventoryStats();
+    loadRecentQRCodes();
+</script>
+{% endblock %}

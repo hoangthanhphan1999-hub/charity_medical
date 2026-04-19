@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard{% endblock %}
+{% block header_title %}Admin Dashboard{% endblock %}
+{% block header_subtitle %}System Management & Configuration{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha512-Avb2QiuDEEvB4bZJYdft2mNjVShBftLdPG8FJ0V7irTLQ8Uo0qcPxh4Plq7G5tGm0rU+1SPhVotteLpBERwOg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+<style>
+.sidebar-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    margin-bottom: 8px;
+    text-align: left;
+    justify-content: flex-start;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1400px; margin: 20px auto; padding: 0 20px;">
+    <div style="display: grid; grid-template-columns: 260px 1fr; gap: 20px;">
+        <!-- Sidebar -->
+        <div class="card card-accent-blue">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fa-solid fa-bolt"></i> Quick Actions</h3>
+            </div>
+            <div class="card-body">
+                <a href="/admin/events" class="btn btn-success sidebar-btn"><i class="fa-solid fa-calendar-days"></i> Manage Events</a>
+                <a href="/admin/users" class="btn btn-primary sidebar-btn"><i class="fa-solid fa-users"></i> Manage Users</a>
+                <a href="/admin/medicines" class="btn btn-primary sidebar-btn"><i class="fa-solid fa-pills"></i> Manage Medicines</a>
+                <a href="/admin/doctors" class="btn btn-primary sidebar-btn"><i class="fa-solid fa-user-doctor"></i> Manage Doctors</a>
+                <a href="/admin/organizations" class="btn btn-primary sidebar-btn"><i class="fa-solid fa-building"></i> Manage Organizations</a>
+                <a href="/admin/qr-codes" class="btn btn-purple sidebar-btn"><i class="fa-solid fa-qrcode"></i> QR Code Generator</a>
+                <a href="/dashboard" class="btn btn-secondary sidebar-btn"><i class="fa-solid fa-chart-bar"></i> View Dashboard</a>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div>
+            <!-- Statistics -->
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 20px;">
+                <div class="stat-card teal">
+                    <i class="fa-solid fa-users stat-icon"></i>
+                    <h3>Total Users</h3>
+                    <div class="stat-value" id="totalUsers">-</div>
+                </div>
+                <div class="stat-card green">
+                    <i class="fa-solid fa-pills stat-icon"></i>
+                    <h3>Active Medicines</h3>
+                    <div class="stat-value" id="activeMedicines">-</div>
+                </div>
+                <div class="stat-card purple">
+                    <i class="fa-solid fa-qrcode stat-icon"></i>
+                    <h3>Available QR Codes</h3>
+                    <div class="stat-value" id="availableQR">-</div>
+                </div>
+                <div class="stat-card orange">
+                    <i class="fa-solid fa-user-injured stat-icon"></i>
+                    <h3>Patients Today</h3>
+                    <div class="stat-value" id="patientsToday">-</div>
+                </div>
+            </div>
+
+            <!-- Recent Activity -->
+            <div class="card">
+                <div class="card-header">
+                    <h3>Recent Activity</h3>
+                </div>
+                <div class="card-body">
+                    <div id="recentActivity" style="max-height: 400px; overflow-y: auto;">
+                        <p>Loading...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    async function loadDashboard() {
+        try {
+            // Load statistics
+            const statsResponse = await apiRequest('/api/dashboard/stats');
+            if (statsResponse.success) {
+                document.getElementById('patientsToday').textContent =
+                    statsResponse.stats.patients_registered_today || 0;
+            }
+
+            // Load user count
+            const usersResponse = await apiRequest('/admin/api/users');
+            if (usersResponse.success) {
+                document.getElementById('totalUsers').textContent = usersResponse.users.length;
+            }
+
+            // Load medicine count
+            const medicinesResponse = await apiRequest('/admin/api/medicines');
+            if (medicinesResponse.success) {
+                const active = medicinesResponse.medicines.filter(m => m.stock_quantity > 0);
+                document.getElementById('activeMedicines').textContent = active.length;
+            }
+
+            // Load QR inventory
+            const qrResponse = await apiRequest('/admin/api/qr-codes/inventory');
+            if (qrResponse.success) {
+                document.getElementById('availableQR').textContent =
+                    qrResponse.statistics.Available || 0;
+            }
+
+            // Load recent activity
+            const activityResponse = await apiRequest('/admin/api/activity-log?limit=20');
+            if (activityResponse.success) {
+                displayActivity(activityResponse.logs);
+            }
+        } catch (error) {
+            console.error('Error loading dashboard:', error);
+        }
+    }
+
+    function displayActivity(logs) {
+        const container = document.getElementById('recentActivity');
+        if (!logs || logs.length === 0) {
+            container.innerHTML = '<p>No recent activity</p>';
+            return;
+        }
+
+        container.innerHTML = logs.map(log => `
+            <div style="border-bottom: 1px solid #eee; padding: 10px 0;">
+                <strong>${log.full_name || log.username || 'System'}</strong>: ${log.action}
+                ${log.details ? `<br><small style="color: #666;">${log.details}</small>` : ''}
+                <br><small style="color: #999;">${formatDateTime(log.created_at)}</small>
+            </div>
+        `).join('');
+    }
+
+    loadDashboard();
+</script>
+{% endblock %}

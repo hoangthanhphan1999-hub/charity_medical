@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Doctor Interface - Charity Medical System</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="header">
+        <h1 class="header-title">Doctor Interface</h1>
+        <p class="header-subtitle">Patient Consultations & Prescriptions</p>
+        <nav class="nav">
+            <a href="/receptionist" class="nav-link">Receptionist</a>
+            <a href="/doctor" class="nav-link active">Doctor</a>
+            <a href="/ultrasound" class="nav-link">Ultrasound</a>
+            <a href="/pharmacy" class="nav-link">Pharmacy</a>
+            <a href="/dashboard" class="nav-link">Dashboard</a>
+        </nav>
+    </div>
+
+    <div class="container">
+        <!-- Doctor Selection -->
+        <div class="card mb-3">
+            <div class="card-header">
+                <h2 class="card-title">Select Doctor</h2>
+            </div>
+            <div class="card-body">
+                <div class="form-group mb-0">
+                    <select class="form-control" id="doctorSelect">
+                        <option value="">All Doctors</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Left Column: Patient Queue -->
+            <div class="col-half">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Patient Queue</h2>
+                        <span class="badge badge-primary" id="queueCount">0</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="patientQueue" style="max-height: 600px; overflow-y: auto;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Patient Details & Prescription -->
+            <div class="col-half">
+                <!-- Patient Details -->
+                <div class="card mb-3" id="patientDetailsCard" style="display: none;">
+                    <div class="card-header">
+                        <h2 class="card-title">Patient Details</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="patientDetails"></div>
+                    </div>
+                </div>
+
+                <!-- Ultrasound Results -->
+                <div class="card mb-3" id="ultrasoundCard" style="display: none;">
+                    <div class="card-header" style="background-color: #fff3cd; border-bottom: 2px solid #ffc107;">
+                        <h2 class="card-title" style="color: #856404;">Ultrasound Results</h2>
+                    </div>
+                    <div class="card-body" style="background-color: #fffbf0;">
+                        <div id="ultrasoundResults"></div>
+                    </div>
+                </div>
+
+                <!-- Prescription Form -->
+                <div class="card" id="prescriptionCard" style="display: none;">
+                    <div class="card-header">
+                        <h2 class="card-title">Create Prescription</h2>
+                    </div>
+                    <div class="card-body">
+                        <form id="prescriptionForm">
+                            <input type="hidden" id="selectedPatientId">
+                            <input type="hidden" id="selectedQueueId">
+
+                            <div class="form-group">
+                                <label class="form-label required">Chief Complaint</label>
+                                <textarea class="form-control" id="chiefComplaint" rows="2" required placeholder="Patient's main symptoms..."></textarea>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label required">Diagnosis</label>
+                                <textarea class="form-control" id="diagnosis" rows="2" required placeholder="Medical diagnosis..."></textarea>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">Notes</label>
+                                <textarea class="form-control" id="notes" rows="2" placeholder="Additional notes, instructions..."></textarea>
+                            </div>
+
+                            <hr>
+
+                            <h3 style="font-size: 1.1rem; margin-bottom: 1rem;">Medicines</h3>
+
+                            <!-- Medicine Selection -->
+                            <div class="form-group">
+                                <label class="form-label">Select Medicine</label>
+                                <select class="form-control" id="medicineSelect">
+                                    <option value="">Choose medicine...</option>
+                                </select>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Quantity</label>
+                                    <input type="number" class="form-control" id="medicineQuantity" min="1" placeholder="10">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Dosage</label>
+                                    <input type="text" class="form-control" id="medicineDosage" placeholder="500mg">
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Frequency</label>
+                                    <input type="text" class="form-control" id="medicineFrequency" placeholder="3 times daily">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Duration</label>
+                                    <input type="text" class="form-control" id="medicineDuration" placeholder="5 days">
+                                </div>
+                            </div>
+
+                            <button type="button" class="btn btn-secondary btn-block mb-3" id="addMedicineBtn">
+                                Add to Prescription
+                            </button>
+
+                            <!-- Prescription Items List -->
+                            <div id="prescriptionItems" style="margin-bottom: 1rem;"></div>
+
+                            <button type="submit" class="btn btn-primary btn-lg btn-block" id="submitPrescriptionBtn">
+                                Submit Prescription
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/common.js"></script>
+    <script>
+        let selectedDoctorId = null;
+        let selectedPatient = null;
+        let prescriptionItems = [];
+        let medicines = [];
+        let doctors = [];
+
+        // Load doctors
+        async function loadDoctors() {
+            try {
+                const response = await apiRequest('/api/doctors');
+                if (response.success && response.doctors) {
+                    doctors = response.doctors;
+                    const select = document.getElementById('doctorSelect');
+                    response.doctors.forEach(doctor => {
+                        const option = document.createElement('option');
+                        option.value = doctor.doctor_id;
+                        option.textContent = doctor.doctor_name;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading doctors:', error);
+            }
+        }
+
+        // Load medicines
+        async function loadMedicines() {
+            try {
+                const response = await apiRequest('/api/medicines?active_only=true');
+                if (response.success && response.medicines) {
+                    medicines = response.medicines;
+                    const select = document.getElementById('medicineSelect');
+                    response.medicines.forEach(medicine => {
+                        const option = document.createElement('option');
+                        option.value = medicine.medicine_id;
+                        option.textContent = `${medicine.medicine_name} (Stock: ${medicine.stock_quantity})`;
+                        option.dataset.stock = medicine.stock_quantity;
+                        select.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading medicines:', error);
+            }
+        }
+
+        // Load patient queue
+        async function loadPatientQueue() {
+            try {
+                const doctorParam = selectedDoctorId ? `?doctor_id=${selectedDoctorId}` : '';
+                const response = await apiRequest(`/api/doctor-queue${doctorParam}`);
+
+                const container = document.getElementById('patientQueue');
+                const countBadge = document.getElementById('queueCount');
+
+                if (response.success && response.queue && response.queue.length > 0) {
+                    countBadge.textContent = response.queue.length;
+                    container.innerHTML = response.queue.map(patient => `
+                        <div class="queue-item mb-2" onclick="selectPatient(${JSON.stringify(patient).replace(/"/g, '&quot;')})" style="cursor: pointer;">
+                            <div style="display: flex; justify-content: space-between; align-items: start;">
+                                <div>
+                                    <strong>${patient.first_name} ${patient.last_name}</strong>
+                                    <small>(${patient.age}y, ${patient.gender})</small><br>
+                                    <small class="text-muted">ID: ${patient.national_id}</small><br>
+                                    ${getStatusBadge(patient.status)}
+                                    ${patient.doctor_name ? `<br><small>Assigned: ${patient.doctor_name}</small>` : ''}
+                                </div>
+                                <div class="text-right">
+                                    <span class="badge badge-info">#${patient.queue_number}</span>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    countBadge.textContent = '0';
+                    container.innerHTML = '<p class="text-center">No patients in queue</p>';
+                }
+            } catch (error) {
+                console.error('Error loading patient queue:', error);
+            }
+        }
+
+        // Select patient
+        async function selectPatient(patient) {
+            selectedPatient = patient;
+            document.getElementById('selectedPatientId').value = patient.patient_id;
+            document.getElementById('selectedQueueId').value = patient.queue_id;
+
+            // Show patient details
+            const detailsCard = document.getElementById('patientDetailsCard');
+            const detailsDiv = document.getElementById('patientDetails');
+            detailsCard.style.display = 'block';
+
+            detailsDiv.innerHTML = `
+                <div class="form-row">
+                    <div class="form-group">
+                        <strong>Name:</strong> ${patient.first_name} ${patient.last_name}
+                    </div>
+                    <div class="form-group">
+                        <strong>Age:</strong> ${patient.age} years
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <strong>Gender:</strong> ${patient.gender}
+                    </div>
+                    <div class="form-group">
+                        <strong>National ID:</strong> ${patient.national_id}
+                    </div>
+                </div>
+                ${patient.phone_number ? `<div><strong>Phone:</strong> ${patient.phone_number}</div>` : ''}
+            `;
+
+            // Update queue status to In Progress
+            if (patient.status === 'Waiting') {
+                try {
+                    await apiRequest(`/api/queue/${patient.queue_id}/status`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ status: 'In Progress' })
+                    });
+                    loadPatientQueue();
+                } catch (error) {
+                    console.error('Error updating queue status:', error);
+                }
+            }
+
+            // Load ultrasound results if available
+            loadUltrasoundResults(patient.patient_id);
+
+            // Show prescription form
+            document.getElementById('prescriptionCard').style.display = 'block';
+
+            // Reset prescription form
+            prescriptionItems = [];
+            renderPrescriptionItems();
+        }
+
+        // Load ultrasound results
+        async function loadUltrasoundResults(patientId) {
+            try {
+                const response = await apiRequest(`/api/patient/${patientId}/ultrasound`);
+
+                const card = document.getElementById('ultrasoundCard');
+                const container = document.getElementById('ultrasoundResults');
+
+                if (response.success && response.results && response.results.length > 0) {
+                    card.style.display = 'block';
+                    container.innerHTML = response.results.map(result => `
+                        <div style="margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #ffc107;">
+                            <strong>Room ${result.room_number || 'N/A'}</strong><br>
+                            <strong>Findings:</strong><br>
+                            <p style="margin: 5px 0;">${result.findings}</p>
+                            ${result.technician_notes ? `<strong>Notes:</strong><br><p style="margin: 5px 0;">${result.technician_notes}</p>` : ''}
+                            <small class="text-muted">Performed: ${formatDateTime(result.performed_at)}</small>
+                        </div>
+                    `).join('');
+                } else {
+                    card.style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Error loading ultrasound results:', error);
+            }
+        }
+
+        // Add medicine to prescription
+        document.getElementById('addMedicineBtn').addEventListener('click', () => {
+            const medicineId = document.getElementById('medicineSelect').value;
+            const quantity = document.getElementById('medicineQuantity').value;
+            const dosage = document.getElementById('medicineDosage').value;
+            const frequency = document.getElementById('medicineFrequency').value;
+            const duration = document.getElementById('medicineDuration').value;
+
+            if (!medicineId || !quantity) {
+                showAlert('Please select medicine and quantity', 'error');
+                return;
+            }
+
+            const medicine = medicines.find(m => m.medicine_id == medicineId);
+            if (!medicine) {
+                showAlert('Medicine not found', 'error');
+                return;
+            }
+
+            // Check stock
+            if (parseInt(quantity) > medicine.stock_quantity) {
+                showAlert(`Insufficient stock! Available: ${medicine.stock_quantity}`, 'error');
+                return;
+            }
+
+            prescriptionItems.push({
+                medicine_id: parseInt(medicineId),
+                medicine_name: medicine.medicine_name,
+                quantity: parseInt(quantity),
+                dosage: dosage,
+                frequency: frequency,
+                duration: duration
+            });
+
+            renderPrescriptionItems();
+
+            // Clear inputs
+            document.getElementById('medicineSelect').value = '';
+            document.getElementById('medicineQuantity').value = '';
+            document.getElementById('medicineDosage').value = '';
+            document.getElementById('medicineFrequency').value = '';
+            document.getElementById('medicineDuration').value = '';
+        });
+
+        // Render prescription items
+        function renderPrescriptionItems() {
+            const container = document.getElementById('prescriptionItems');
+
+            if (prescriptionItems.length === 0) {
+                container.innerHTML = '<p class="text-center text-muted">No medicines added</p>';
+                return;
+            }
+
+            container.innerHTML = `
+                <h4 style="font-size: 1rem; margin-bottom: 0.5rem;">Prescription Items:</h4>
+                ${prescriptionItems.map((item, index) => `
+                    <div class="queue-item mb-2">
+                        <div style="display: flex; justify-content: space-between; align-items: start;">
+                            <div>
+                                <strong>${item.medicine_name}</strong><br>
+                                <small>Qty: ${item.quantity} | Dosage: ${item.dosage || 'N/A'}</small><br>
+                                <small>Frequency: ${item.frequency || 'N/A'} | Duration: ${item.duration || 'N/A'}</small>
+                            </div>
+                            <button type="button" class="btn btn-danger btn-sm" onclick="removePrescriptionItem(${index})">Remove</button>
+                        </div>
+                    </div>
+                `).join('')}
+            `;
+        }
+
+        // Remove prescription item
+        function removePrescriptionItem(index) {
+            prescriptionItems.splice(index, 1);
+            renderPrescriptionItems();
+        }
+
+        // Submit prescription
+        document.getElementById('prescriptionForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (!selectedDoctorId) {
+                showAlert('Please select a doctor first', 'error');
+                return;
+            }
+
+            if (prescriptionItems.length === 0) {
+                showAlert('Please add at least one medicine', 'error');
+                return;
+            }
+
+            const submitBtn = document.getElementById('submitPrescriptionBtn');
+            setButtonLoading(submitBtn, true);
+
+            try {
+                const data = {
+                    patient_id: parseInt(document.getElementById('selectedPatientId').value),
+                    doctor_id: selectedDoctorId,
+                    chief_complaint: document.getElementById('chiefComplaint').value,
+                    diagnosis: document.getElementById('diagnosis').value,
+                    notes: document.getElementById('notes').value,
+                    items: prescriptionItems
+                };
+
+                const response = await apiRequest('/api/prescription/create', {
+                    method: 'POST',
+                    body: JSON.stringify(data)
+                });
+
+                if (response.success) {
+                    showAlert('Prescription created and sent to pharmacy!', 'success');
+
+                    // Reset form and reload queue
+                    document.getElementById('prescriptionForm').reset();
+                    prescriptionItems = [];
+                    renderPrescriptionItems();
+                    document.getElementById('patientDetailsCard').style.display = 'none';
+                    document.getElementById('ultrasoundCard').style.display = 'none';
+                    document.getElementById('prescriptionCard').style.display = 'none';
+                    selectedPatient = null;
+
+                    loadPatientQueue();
+                }
+            } catch (error) {
+                showAlert('Error creating prescription: ' + error.message, 'error');
+            } finally {
+                setButtonLoading(submitBtn, false);
+            }
+        });
+
+        // Doctor selection change
+        document.getElementById('doctorSelect').addEventListener('change', (e) => {
+            selectedDoctorId = e.target.value ? parseInt(e.target.value) : null;
+            loadPatientQueue();
+        });
+
+        // Initial load
+        loadDoctors();
+        loadMedicines();
+        loadPatientQueue();
+
+        // Auto-refresh every 30 seconds
+        setupAutoRefresh(() => {
+            loadPatientQueue();
+        }, 30000);
+    </script>
+</body>
+</html>

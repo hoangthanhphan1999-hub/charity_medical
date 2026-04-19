@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Charity Medical System</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha512-Avb2QiuDEEvB4bZJYdft2mNjVShBftLdPG8FJ0V7irTLQ8Uo0qcPxh4Plq7G5tGm0rU+1SPhVotteLpBERwOg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            overflow: hidden;
+        }
+
+        .login-page {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* Left panel — branding */
+        .login-branding {
+            flex: 1;
+            background: linear-gradient(145deg, #1e3a8a 0%, #1D4ED8 50%, #3B82F6 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 60px 50px;
+            color: white;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .login-branding::before {
+            content: '';
+            position: absolute;
+            top: -100px;
+            left: -100px;
+            width: 400px;
+            height: 400px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 50%;
+        }
+
+        .login-branding::after {
+            content: '';
+            position: absolute;
+            bottom: -120px;
+            right: -80px;
+            width: 500px;
+            height: 500px;
+            background: rgba(255,255,255,0.04);
+            border-radius: 50%;
+        }
+
+        .branding-icon {
+            font-size: 5rem;
+            margin-bottom: 28px;
+            position: relative;
+            z-index: 1;
+            animation: pulse 2.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.06); opacity: 0.9; }
+        }
+
+        .branding-title {
+            font-size: 2.2rem;
+            font-weight: 800;
+            margin: 0 0 14px;
+            text-align: center;
+            line-height: 1.2;
+            letter-spacing: -0.03em;
+            position: relative;
+            z-index: 1;
+        }
+
+        .branding-subtitle {
+            font-size: 1.05rem;
+            opacity: 0.85;
+            text-align: center;
+            line-height: 1.6;
+            max-width: 320px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .branding-features {
+            list-style: none;
+            margin: 36px 0 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            position: relative;
+            z-index: 1;
+        }
+
+        .branding-features li {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 0.95rem;
+            opacity: 0.9;
+        }
+
+        .branding-features li i {
+            width: 32px;
+            height: 32px;
+            background: rgba(255,255,255,0.15);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 0.9rem;
+        }
+
+        /* Right panel — login form */
+        .login-form-panel {
+            flex: 0 0 440px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 60px 50px;
+            background: white;
+            overflow-y: auto;
+        }
+
+        .login-form-header {
+            margin-bottom: 36px;
+        }
+
+        .login-form-header h2 {
+            font-size: 1.9rem;
+            font-weight: 800;
+            color: #111827;
+            margin: 0 0 8px;
+            letter-spacing: -0.03em;
+        }
+
+        .login-form-header p {
+            color: #6B7280;
+            margin: 0;
+            font-size: 0.95rem;
+        }
+
+        .form-group {
+            margin-bottom: 22px;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 7px;
+            color: #374151;
+            font-weight: 600;
+            font-size: 14px;
+            letter-spacing: 0.01em;
+        }
+
+        .input-wrapper {
+            position: relative;
+        }
+
+        .input-wrapper i.input-icon {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #9CA3AF;
+            font-size: 15px;
+            pointer-events: none;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 12px 14px 12px 42px;
+            border: 2px solid #E5E7EB;
+            border-radius: 10px;
+            font-size: 15px;
+            box-sizing: border-box;
+            transition: all 0.2s;
+            color: #111827;
+            background: #F9FAFB;
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: #3B82F6;
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.1);
+            background: white;
+        }
+
+        .form-control::placeholder {
+            color: #9CA3AF;
+        }
+
+        .btn-login {
+            width: 100%;
+            padding: 13px;
+            background: linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.25s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 4px 14px rgba(59, 130, 246, 0.4);
+            letter-spacing: 0.01em;
+            margin-top: 28px;
+        }
+
+        .btn-login:hover {
+            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.55);
+            transform: translateY(-1px);
+        }
+
+        .btn-login:active {
+            transform: translateY(0);
+        }
+
+        .btn-login:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .error-message {
+            background: rgba(239, 68, 68, 0.1);
+            color: #991B1B;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-left: 4px solid #EF4444;
+            padding: 12px 16px;
+            border-radius: 10px;
+            margin-bottom: 22px;
+            display: none;
+            font-size: 14px;
+            display: none;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .info-box {
+            background: rgba(59, 130, 246, 0.06);
+            border: 1px solid rgba(59, 130, 246, 0.2);
+            padding: 16px;
+            border-radius: 10px;
+            margin-top: 28px;
+            font-size: 13px;
+            color: #1E40AF;
+        }
+
+        .info-box strong {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            opacity: 0.8;
+        }
+
+        .info-box code {
+            background: rgba(59, 130, 246, 0.15);
+            padding: 2px 7px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 13px;
+        }
+
+        /* Responsive */
+        @media (max-width: 900px) {
+            .login-branding { display: none; }
+            .login-form-panel { flex: 1; }
+        }
+
+        @media (max-width: 480px) {
+            .login-form-panel { padding: 40px 28px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="login-page">
+        <!-- Left branding panel -->
+        <div class="login-branding">
+            <div class="branding-icon">
+                <i class="fa-solid fa-heart-pulse"></i>
+            </div>
+            <h1 class="branding-title">Charity Medical<br>System</h1>
+            <p class="branding-subtitle">Providing care for underserved communities through organized medical screening events.</p>
+
+            <ul class="branding-features">
+                <li>
+                    <i class="fa-solid fa-user-plus"></i>
+                    Patient registration &amp; check-in
+                </li>
+                <li>
+                    <i class="fa-solid fa-stethoscope"></i>
+                    Doctor consultations &amp; prescriptions
+                </li>
+                <li>
+                    <i class="fa-solid fa-wave-square"></i>
+                    Ultrasound &amp; blood test queues
+                </li>
+                <li>
+                    <i class="fa-solid fa-pills"></i>
+                    Pharmacy dispensing
+                </li>
+                <li>
+                    <i class="fa-solid fa-chart-line"></i>
+                    Real-time event statistics
+                </li>
+            </ul>
+        </div>
+
+        <!-- Right form panel -->
+        <div class="login-form-panel">
+            <div class="login-form-header">
+                <h2>Welcome back</h2>
+                <p>Sign in to your account to continue</p>
+            </div>
+
+            <div id="errorMessage" class="error-message">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                <span id="errorText"></span>
+            </div>
+
+            <form id="loginForm">
+                <div class="form-group">
+                    <label class="form-label">Username</label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-user input-icon"></i>
+                        <input type="text" id="username" class="form-control" placeholder="Enter your username" required autofocus autocomplete="username">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Password</label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-lock input-icon"></i>
+                        <input type="password" id="password" class="form-control" placeholder="Enter your password" required autocomplete="current-password">
+                    </div>
+                </div>
+
+                <button type="submit" id="loginBtn" class="btn-login">
+                    <i class="fa-solid fa-right-to-bracket"></i>
+                    Sign In
+                </button>
+            </form>
+
+            <div class="info-box">
+                <strong>Default credentials</strong>
+                Username: <code>admin</code> &nbsp; Password: <code>admin123</code><br>
+                <small style="opacity:0.7; margin-top:6px; display:block;">Change password after first login</small>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/common.js"></script>
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value;
+            const errorDiv = document.getElementById('errorMessage');
+            const errorText = document.getElementById('errorText');
+            const loginBtn = document.getElementById('loginBtn');
+
+            errorDiv.style.display = 'none';
+            loginBtn.disabled = true;
+            loginBtn.innerHTML = '<span class="loading"></span> Signing in…';
+
+            try {
+                const response = await apiRequest('/api/login', {
+                    method: 'POST',
+                    body: JSON.stringify({ username, password })
+                });
+
+                if (response.success) {
+                    const role = response.user.role;
+                    if (role === 'admin') {
+                        window.location.href = '/admin/dashboard';
+                    } else if (role === 'receptionist') {
+                        window.location.href = '/receptionist';
+                    } else if (role === 'doctor') {
+                        window.location.href = '/doctor';
+                    } else if (role === 'pharmacist') {
+                        window.location.href = '/pharmacy';
+                    } else if (role === 'ultrasound_tech') {
+                        window.location.href = '/ultrasound';
+                    } else {
+                        window.location.href = '/dashboard';
+                    }
+                }
+            } catch (error) {
+                errorText.textContent = error.message || 'Login failed. Please check your credentials.';
+                errorDiv.style.display = 'flex';
+                loginBtn.disabled = false;
+                loginBtn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> Sign In';
+            }
+        });
+    </script>
+</body>
+</html>

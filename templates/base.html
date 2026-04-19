@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Charity Medical System{% endblock %}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" integrity="sha512-Avb2QiuDEEvB4bZJYdft2mNjVShBftLdPG8FJ0V7irTLQ8Uo0qcPxh4Plq7G5tGm0rU+1SPhVotteLpBERwOg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% if session.get('user_id') %}
+    <div class="header">
+        <div class="header-content">
+            <h1 class="header-title">
+                <i class="fa-solid fa-heart-pulse"></i>
+                {% block header_title %}Charity Medical System{% endblock %}
+            </h1>
+            <p class="header-subtitle">{% block header_subtitle %}{% endblock %}</p>
+            {% if session.get('event_name') %}
+            <span class="event-badge">
+                <i class="fa-solid fa-calendar-check"></i>
+                {{ session.get('event_name') }}
+            </span>
+            {% endif %}
+        </div>
+
+        <nav class="nav">
+            {% if session.role == 'admin' %}
+                <a href="/admin/dashboard" class="nav-link {% if request.path == '/admin/dashboard' %}active{% endif %}">
+                    <i class="fa-solid fa-gauge-high"></i> Admin
+                </a>
+            {% endif %}
+            {% if session.role in ['receptionist', 'admin'] %}
+                <a href="/receptionist" class="nav-link {% if request.path == '/receptionist' %}active{% endif %}">
+                    <i class="fa-solid fa-user-plus"></i> Receptionist
+                </a>
+            {% endif %}
+            {% if session.role in ['doctor', 'admin'] %}
+                <a href="/doctor" class="nav-link {% if request.path == '/doctor' %}active{% endif %}">
+                    <i class="fa-solid fa-stethoscope"></i> Doctor
+                </a>
+            {% endif %}
+            {% if session.role in ['ultrasound_tech', 'admin'] %}
+                <a href="/ultrasound" class="nav-link {% if request.path == '/ultrasound' %}active{% endif %}">
+                    <i class="fa-solid fa-wave-square"></i> Ultrasound
+                </a>
+            {% endif %}
+            {% if session.role in ['pharmacist', 'admin'] %}
+                <a href="/pharmacy" class="nav-link {% if request.path == '/pharmacy' %}active{% endif %}">
+                    <i class="fa-solid fa-pills"></i> Pharmacy
+                </a>
+            {% endif %}
+            {% if session.role in ['blood_test_tech', 'admin'] %}
+                <a href="/blood-test" class="nav-link {% if request.path == '/blood-test' %}active{% endif %}">
+                    <i class="fa-solid fa-droplet"></i> Blood Test
+                </a>
+            {% endif %}
+            {% if session.role == 'admin' %}
+                <a href="/admin/dashboard" class="nav-link {% if request.path == '/admin/dashboard' %}active{% endif %}">
+                    <i class="fa-solid fa-chart-line"></i> Dashboard
+                </a>
+            {% elif session.role == 'manager' %}
+                <a href="/dashboard" class="nav-link {% if request.path == '/dashboard' %}active{% endif %}">
+                    <i class="fa-solid fa-chart-bar"></i> Reports
+                </a>
+            {% endif %}
+
+            <div class="nav-user">
+                <span class="user-info">
+                    <strong><i class="fa-solid fa-circle-user" style="opacity:0.7; margin-right:4px;"></i>{{ session.full_name }}</strong>
+                    <small>{{ session.role.replace('_', ' ').title() }}</small>
+                </span>
+                <button onclick="logout()" class="btn btn-sm btn-secondary">
+                    <i class="fa-solid fa-right-from-bracket"></i> Logout
+                </button>
+            </div>
+        </nav>
+    </div>
+    {% endif %}
+
+    <div class="main-content">
+        {% block content %}{% endblock %}
+    </div>
+
+    <script src="/static/js/common.js"></script>
+    <script>
+        async function logout() {
+            if (confirm('Are you sure you want to logout?')) {
+                try {
+                    await apiRequest('/api/logout', { method: 'POST' });
+                    window.location.href = '/login';
+                } catch (error) {
+                    console.error('Logout error:', error);
+                    window.location.href = '/login';
+                }
+            }
+        }
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

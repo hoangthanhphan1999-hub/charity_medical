@@ -1,0 +1,304 @@
+{% extends "base.html" %}
+
+{% block title %}Blood Test Interface - Charity Medical System{% endblock %}
+
+{% block header_title %}Blood Test Laboratory{% endblock %}
+{% block header_subtitle %}Blood Test Orders & Results Entry{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="row">
+        <!-- Left Column: Blood Test Queue -->
+        <div class="col-half">
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Blood Test Queue</h2>
+                    <span class="badge badge-primary" id="queueCount">0</span>
+                </div>
+                <div class="card-body">
+                    <div id="bloodTestQueue" style="max-height: 600px; overflow-y: auto;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Test Results Entry -->
+        <div class="col-half">
+            <!-- Order Details -->
+            <div class="card mb-3" id="orderDetailsCard" style="display: none;">
+                <div class="card-header">
+                    <h2 class="card-title">Order Details</h2>
+                </div>
+                <div class="card-body">
+                    <div id="orderDetails"></div>
+                </div>
+            </div>
+
+            <!-- Results Entry Form -->
+            <div class="card" id="resultsCard" style="display: none;">
+                <div class="card-header">
+                    <h2 class="card-title">Enter Test Results</h2>
+                </div>
+                <div class="card-body">
+                    <form id="resultsForm">
+                        <input type="hidden" id="selectedOrderId">
+                        <input type="hidden" id="selectedPatientId">
+
+                        <div id="testResultsFields"></div>
+
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-success" onclick="saveResults()">Save All Results</button>
+                            <button type="button" class="btn btn-secondary" onclick="clearSelection()">Cancel</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let selectedOrderId = null;
+    let selectedPatientId = null;
+    let testTypes = [];
+    let testTypesData = [];
+
+    // Load blood test queue
+    async function loadQueue() {
+        try {
+            const response = await apiRequest('/api/blood-test/queue');
+            if (response.success) {
+                displayQueue(response.queue);
+            }
+        } catch (error) {
+            console.error('Error loading queue:', error);
+            showNotification('Error loading queue', 'error');
+        }
+    }
+
+    // Display queue
+    function displayQueue(queue) {
+        const container = document.getElementById('bloodTestQueue');
+        const count = document.getElementById('queueCount');
+
+        count.textContent = queue.length;
+
+        if (queue.length === 0) {
+            container.innerHTML = '<p class="text-muted">No pending blood test orders</p>';
+            return;
+        }
+
+        let html = '<div class="list-group">';
+        queue.forEach(order => {
+            const testTypesArray = JSON.parse(order.test_types || '[]');
+            const priorityClass = order.priority === 'STAT' ? 'danger' : (order.priority === 'Urgent' ? 'warning' : 'secondary');
+
+            html += `
+                <div class="list-group-item ${selectedOrderId === order.order_id ? 'active' : ''}"
+                     onclick="selectOrder(${order.order_id})" style="cursor: pointer;">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div>
+                            <h5 class="mb-1">${order.patient_name}</h5>
+                            <p class="mb-1"><small>ID: ${order.national_id || 'N/A'} | Age: ${order.age} | ${order.gender}</small></p>
+                            <p class="mb-1"><small>Ordered by: ${order.doctor_name}</small></p>
+                            <div class="mb-1">
+                                ${testTypesArray.map(t => `<span class="badge badge-info">${t}</span>`).join(' ')}
+                            </div>
+                        </div>
+                        <span class="badge badge-${priorityClass}">${order.priority}</span>
+                    </div>
+                    <small class="text-muted">${new Date(order.created_at).toLocaleString()}</small>
+                </div>
+            `;
+        });
+        html += '</div>';
+        container.innerHTML = html;
+    }
+
+    // Select an order
+    async function selectOrder(orderId) {
+        selectedOrderId = orderId;
+
+        try {
+            const response = await apiRequest(`/api/blood-test/order/${orderId}`);
+            if (response.success) {
+                selectedPatientId = response.order.patient_id;
+                displayOrderDetails(response.order);
+                await loadTestTypes();
+                generateResultsForm(response.order);
+
+                // Update order status to In Progress
+                await apiRequest(`/api/blood-test/order/${orderId}/status`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ status: 'In Progress' })
+                });
+            }
+        } catch (error) {
+            console.error('Error loading order:', error);
+            showNotification('Error loading order details', 'error');
+        }
+
+        loadQueue(); // Refresh queue
+    }
+
+    // Display order details
+    function displayOrderDetails(order) {
+        const testTypesArray = JSON.parse(order.test_types || '[]');
+
+        const html = `
+            <p><strong>Patient:</strong> ${order.patient_name}</p>
+            <p><strong>Age:</strong> ${order.age} | <strong>Gender:</strong> ${order.gender}</p>
+            <p><strong>National ID:</strong> ${order.national_id || 'N/A'}</p>
+            <p><strong>Ordered by:</strong> ${order.doctor_name}</p>
+            <p><strong>Priority:</strong> <span class="badge badge-${order.priority === 'STAT' ? 'danger' : (order.priority === 'Urgent' ? 'warning' : 'secondary')}">${order.priority}</span></p>
+            <p><strong>Tests Requested:</strong><br>${testTypesArray.join(', ')}</p>
+            ${order.notes ? `<p><strong>Notes:</strong> ${order.notes}</p>` : ''}
+        `;
+
+        document.getElementById('orderDetails').innerHTML = html;
+        document.getElementById('orderDetailsCard').style.display = 'block';
+    }
+
+    // Load test types
+    async function loadTestTypes() {
+        try {
+            const response = await apiRequest('/api/blood-test/types');
+            if (response.success) {
+                testTypesData = response.test_types;
+            }
+        } catch (error) {
+            console.error('Error loading test types:', error);
+        }
+    }
+
+    // Generate results form
+    function generateResultsForm(order) {
+        const testTypesArray = JSON.parse(order.test_types || '[]');
+        const container = document.getElementById('testResultsFields');
+
+        let html = '';
+
+        testTypesArray.forEach(category => {
+            const tests = testTypesData.filter(t => t.category === category);
+
+            if (tests.length > 0) {
+                html += `<h4 style="margin-top: 20px; border-bottom: 2px solid #007bff; padding-bottom: 5px;">${category}</h4>`;
+
+                tests.forEach(test => {
+                    const refRange = order.gender === 'Male' ? test.reference_range_male : test.reference_range_female;
+                    html += `
+                        <div class="form-group" style="border-left: 3px solid #e9ecef; padding-left: 15px; margin-bottom: 15px;">
+                            <label class="form-label"><strong>${test.test_name}</strong> (${test.test_code})</label>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <input type="number"
+                                           step="0.01"
+                                           class="form-control"
+                                           id="result_${test.test_type_id}"
+                                           placeholder="Result value">
+                                </div>
+                                <div class="col-md-6">
+                                    <input type="text"
+                                           class="form-control"
+                                           value="${test.unit}"
+                                           readonly
+                                           style="background-color: #f8f9fa;">
+                                </div>
+                            </div>
+                            <small class="text-muted">Reference range: ${refRange || 'N/A'}</small>
+                            <input type="hidden" id="testdata_${test.test_type_id}"
+                                   value='${JSON.stringify({
+                                       category: test.category,
+                                       test_name: test.test_name,
+                                       unit: test.unit,
+                                       reference_range: refRange
+                                   })}'>
+                        </div>
+                    `;
+                });
+            }
+        });
+
+        container.innerHTML = html;
+        document.getElementById('selectedOrderId').value = order.order_id;
+        document.getElementById('selectedPatientId').value = order.patient_id;
+        document.getElementById('resultsCard').style.display = 'block';
+    }
+
+    // Save all results
+    async function saveResults() {
+        const orderId = document.getElementById('selectedOrderId').value;
+        const patientId = document.getElementById('selectedPatientId').value;
+
+        const results = [];
+        const inputs = document.querySelectorAll('input[id^="result_"]');
+
+        inputs.forEach(input => {
+            const value = input.value.trim();
+            if (value) {
+                const testTypeId = input.id.replace('result_', '');
+                const testDataEl = document.getElementById(`testdata_${testTypeId}`);
+                if (testDataEl) {
+                    const testData = JSON.parse(testDataEl.value);
+                    results.push({
+                        order_id: parseInt(orderId),
+                        patient_id: parseInt(patientId),
+                        test_type: testData.category,
+                        test_name: testData.test_name,
+                        result_value: value,
+                        unit: testData.unit,
+                        reference_range: testData.reference_range,
+                        is_abnormal: false  // Could add logic to check if abnormal
+                    });
+                }
+            }
+        });
+
+        if (results.length === 0) {
+            showNotification('Please enter at least one test result', 'error');
+            return;
+        }
+
+        try {
+            // Save each result
+            for (const result of results) {
+                await apiRequest('/api/blood-test/result', {
+                    method: 'POST',
+                    body: JSON.stringify(result)
+                });
+            }
+
+            // Mark order as completed
+            await apiRequest(`/api/blood-test/order/${orderId}/status`, {
+                method: 'PUT',
+                body: JSON.stringify({ status: 'Completed' })
+            });
+
+            showNotification(`${results.length} test results saved successfully. Patient sent back to doctor.`, 'success');
+            clearSelection();
+            loadQueue();
+        } catch (error) {
+            console.error('Error saving results:', error);
+            showNotification('Error saving results', 'error');
+        }
+    }
+
+    // Clear selection
+    function clearSelection() {
+        selectedOrderId = null;
+        selectedPatientId = null;
+        document.getElementById('orderDetailsCard').style.display = 'none';
+        document.getElementById('resultsCard').style.display = 'none';
+        loadQueue();
+    }
+
+    // Initialize
+    loadQueue();
+
+    // Auto-refresh every 30 seconds
+    setupAutoRefresh(() => {
+        if (!selectedOrderId) {
+            loadQueue();
+        }
+    }, 30000);
+</script>
+{% endblock %}

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Charity Medical System</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="header">
+        <h1 class="header-title">System Dashboard</h1>
+        <p class="header-subtitle">Real-time Statistics & Event Management</p>
+        <nav class="nav">
+            <a href="/receptionist" class="nav-link">Receptionist</a>
+            <a href="/doctor" class="nav-link">Doctor</a>
+            <a href="/ultrasound" class="nav-link">Ultrasound</a>
+            <a href="/pharmacy" class="nav-link">Pharmacy</a>
+            <a href="/dashboard" class="nav-link active">Dashboard</a>
+        </nav>
+    </div>
+
+    <div class="container">
+        <!-- Real-time Statistics Cards -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>Patients Today</h3>
+                <div class="stat-value" id="patientsRegistered">0</div>
+                <small class="text-muted">Registered</small>
+            </div>
+            <div class="stat-card">
+                <h3>In Doctor Queue</h3>
+                <div class="stat-value" id="doctorQueue">0</div>
+                <small class="text-muted">Waiting</small>
+            </div>
+            <div class="stat-card">
+                <h3>In Ultrasound Queue</h3>
+                <div class="stat-value" id="ultrasoundQueue">0</div>
+                <small class="text-muted">Waiting</small>
+            </div>
+            <div class="stat-card">
+                <h3>Prescriptions Created</h3>
+                <div class="stat-value" id="prescriptionsCreated">0</div>
+                <small class="text-muted">Today</small>
+            </div>
+            <div class="stat-card">
+                <h3>Prescriptions Dispensed</h3>
+                <div class="stat-value" id="prescriptionsDispensed">0</div>
+                <small class="text-muted">Today</small>
+            </div>
+            <div class="stat-card">
+                <h3>Ultrasounds Completed</h3>
+                <div class="stat-value" id="ultrasoundsCompleted">0</div>
+                <small class="text-muted">Today</small>
+            </div>
+            <div class="stat-card">
+                <h3>Pharmacy Pending</h3>
+                <div class="stat-value" id="pharmacyPending">0</div>
+                <small class="text-muted">To Dispense</small>
+            </div>
+            <div class="stat-card">
+                <h3>Patients Completed</h3>
+                <div class="stat-value" id="patientsCompleted">0</div>
+                <small class="text-muted">Finished</small>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Left Column: Charts & Statistics -->
+            <div class="col-half">
+                <!-- Patients by Status -->
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <h2 class="card-title">Patients by Status</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="patientsByStatus"></div>
+                    </div>
+                </div>
+
+                <!-- Prescriptions by Doctor -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Prescriptions by Doctor</h2>
+                    </div>
+                    <div class="card-body">
+                        <div id="prescriptionsByDoctor"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Reports & Configuration -->
+            <div class="col-half">
+                <!-- Event Report Generation -->
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <h2 class="card-title">Event Report</h2>
+                    </div>
+                    <div class="card-body">
+                        <p>Generate comprehensive report for today's event</p>
+                        <div class="form-row">
+                            <button class="btn btn-primary" onclick="generateReport('json')">
+                                View JSON Report
+                            </button>
+                            <button class="btn btn-success" onclick="generateReport('csv')">
+                                Download CSV Report
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Event Configuration -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Event Configuration</h2>
+                    </div>
+                    <div class="card-body">
+                        <form id="configForm">
+                            <div class="form-group">
+                                <label class="form-label">Event Name</label>
+                                <input type="text" class="form-control" id="eventName" placeholder="Charity Medical Screening">
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">Event Date</label>
+                                <input type="date" class="form-control" id="eventDate">
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">Location</label>
+                                <input type="text" class="form-control" id="eventLocation" placeholder="Community Center">
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label class="form-label">Age Threshold</label>
+                                    <input type="number" class="form-control" id="ageThreshold" min="0" max="120" placeholder="40">
+                                    <small class="text-muted">For ultrasound eligibility</small>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Ultrasound Rooms</label>
+                                    <input type="number" class="form-control" id="numRooms" min="1" max="20" placeholder="5">
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">Number of Doctors</label>
+                                <input type="number" class="form-control" id="numDoctors" min="1" max="50" placeholder="3">
+                            </div>
+
+                            <button type="submit" class="btn btn-primary btn-block">
+                                Update Configuration
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Report Modal -->
+    <div id="reportModal" class="hidden" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 10000; overflow-y: auto;">
+        <div class="card" style="max-width: 800px; max-height: 90vh; overflow-y: auto; margin: 20px;">
+            <div class="card-header">
+                <h2 class="card-title">Event Report</h2>
+                <button onclick="closeReportModal()" style="float: right; background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button>
+            </div>
+            <div class="card-body">
+                <div id="reportContent"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/common.js"></script>
+    <script>
+        let refreshInterval;
+
+        // Load dashboard statistics
+        async function loadDashboardStats() {
+            try {
+                const response = await apiRequest('/api/dashboard/stats');
+
+                if (response.success && response.stats) {
+                    const stats = response.stats;
+
+                    // Update stat cards
+                    document.getElementById('patientsRegistered').textContent = stats.patients_registered_today || 0;
+                    document.getElementById('doctorQueue').textContent = stats.patients_waiting?.Doctor || 0;
+                    document.getElementById('ultrasoundQueue').textContent = stats.patients_waiting?.Ultrasound || 0;
+                    document.getElementById('prescriptionsCreated').textContent = stats.prescriptions_created_today || 0;
+                    document.getElementById('prescriptionsDispensed').textContent = stats.prescriptions_dispensed_today || 0;
+                    document.getElementById('ultrasoundsCompleted').textContent = stats.ultrasounds_completed_today || 0;
+                    document.getElementById('pharmacyPending').textContent = stats.pharmacy_pending || 0;
+
+                    // Calculate completed patients
+                    const completedCount = stats.patients_by_status?.Completed || 0;
+                    document.getElementById('patientsCompleted').textContent = completedCount;
+
+                    // Render patients by status chart
+                    renderPatientsByStatus(stats.patients_by_status);
+
+                    // Render prescriptions by doctor chart
+                    renderPrescriptionsByDoctor(stats.prescriptions_by_doctor);
+                }
+            } catch (error) {
+                console.error('Error loading dashboard stats:', error);
+            }
+        }
+
+        // Render patients by status
+        function renderPatientsByStatus(statusData) {
+            const container = document.getElementById('patientsByStatus');
+
+            if (!statusData || Object.keys(statusData).length === 0) {
+                container.innerHTML = '<p class="text-center">No data available</p>';
+                return;
+            }
+
+            const total = Object.values(statusData).reduce((sum, count) => sum + count, 0);
+
+            container.innerHTML = Object.entries(statusData).map(([status, count]) => {
+                const percentage = total > 0 ? (count / total * 100).toFixed(1) : 0;
+                return `
+                    <div class="queue-item mb-2">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                            <div>
+                                ${getStatusBadge(status)}
+                            </div>
+                            <strong>${count} (${percentage}%)</strong>
+                        </div>
+                        <div style="background: var(--gray-200); height: 20px; border-radius: var(--border-radius); overflow: hidden;">
+                            <div style="background: var(--primary-color); height: 100%; width: ${percentage}%; transition: width 0.3s;"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Render prescriptions by doctor
+        function renderPrescriptionsByDoctor(doctorData) {
+            const container = document.getElementById('prescriptionsByDoctor');
+
+            if (!doctorData || doctorData.length === 0) {
+                container.innerHTML = '<p class="text-center">No prescriptions yet</p>';
+                return;
+            }
+
+            const maxCount = Math.max(...doctorData.map(d => d.count));
+
+            container.innerHTML = doctorData.map(doctor => {
+                const percentage = maxCount > 0 ? (doctor.count / maxCount * 100).toFixed(1) : 0;
+                return `
+                    <div class="queue-item mb-2">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                            <strong>${doctor.doctor_name}</strong>
+                            <span class="badge badge-primary">${doctor.count}</span>
+                        </div>
+                        <div style="background: var(--gray-200); height: 20px; border-radius: var(--border-radius); overflow: hidden;">
+                            <div style="background: var(--success-color); height: 100%; width: ${percentage}%; transition: width 0.3s;"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Load event configuration
+        async function loadConfiguration() {
+            try {
+                const response = await apiRequest('/api/config');
+
+                if (response.success && response.config) {
+                    const config = response.config;
+                    document.getElementById('eventName').value = config.event_name || '';
+                    document.getElementById('eventDate').value = config.event_date || '';
+                    document.getElementById('eventLocation').value = config.location || '';
+                    document.getElementById('ageThreshold').value = config.age_threshold || '';
+                    document.getElementById('numRooms').value = config.num_ultrasound_rooms || '';
+                    document.getElementById('numDoctors').value = config.num_doctors || '';
+                }
+            } catch (error) {
+                console.error('Error loading configuration:', error);
+            }
+        }
+
+        // Update configuration
+        document.getElementById('configForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            setButtonLoading(submitBtn, true);
+
+            try {
+                const data = {
+                    event_name: document.getElementById('eventName').value,
+                    event_date: document.getElementById('eventDate').value,
+                    location: document.getElementById('eventLocation').value,
+                    age_threshold: parseInt(document.getElementById('ageThreshold').value),
+                    num_ultrasound_rooms: parseInt(document.getElementById('numRooms').value),
+                    num_doctors: parseInt(document.getElementById('numDoctors').value)
+                };
+
+                const response = await apiRequest('/api/config', {
+                    method: 'PUT',
+                    body: JSON.stringify(data)
+                });
+
+                if (response.success) {
+                    showAlert('Configuration updated successfully!', 'success');
+                }
+            } catch (error) {
+                showAlert('Error updating configuration: ' + error.message, 'error');
+            } finally {
+                setButtonLoading(submitBtn, false);
+            }
+        });
+
+        // Generate report
+        async function generateReport(format) {
+            try {
+                if (format === 'csv') {
+                    // Download CSV
+                    window.location.href = `/api/dashboard/report?format=csv`;
+                } else {
+                    // Show JSON in modal
+                    const response = await apiRequest('/api/dashboard/report?format=json');
+
+                    if (response.success && response.report) {
+                        displayReportModal(response.report);
+                    }
+                }
+            } catch (error) {
+                showAlert('Error generating report: ' + error.message, 'error');
+            }
+        }
+
+        // Display report modal
+        function displayReportModal(report) {
+            const modal = document.getElementById('reportModal');
+            const content = document.getElementById('reportContent');
+
+            const stats = report.statistics;
+
+            content.innerHTML = `
+                <div class="mb-3">
+                    <h3 style="font-size: 1.2rem;">Event Information</h3>
+                    ${report.event ? `
+                        <p><strong>Event:</strong> ${report.event.event_name || 'N/A'}</p>
+                        <p><strong>Date:</strong> ${report.event.event_date || 'N/A'}</p>
+                        <p><strong>Location:</strong> ${report.event.location || 'N/A'}</p>
+                    ` : '<p>No event configuration found</p>'}
+                </div>
+
+                <div class="mb-3">
+                    <h3 style="font-size: 1.2rem;">Summary Statistics</h3>
+                    <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
+                        <div class="stat-card">
+                            <h4>Total Patients</h4>
+                            <div class="stat-value" style="font-size: 2rem;">${stats.total_patients}</div>
+                        </div>
+                        <div class="stat-card">
+                            <h4>Prescriptions</h4>
+                            <div class="stat-value" style="font-size: 2rem;">${stats.total_prescriptions}</div>
+                        </div>
+                        <div class="stat-card">
+                            <h4>Ultrasounds</h4>
+                            <div class="stat-value" style="font-size: 2rem;">${stats.total_ultrasounds}</div>
+                        </div>
+                        <div class="stat-card">
+                            <h4>Completed</h4>
+                            <div class="stat-value" style="font-size: 2rem;">${stats.patients_completed}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <h3 style="font-size: 1.2rem;">Patient Details</h3>
+                    <p><strong>Total:</strong> ${report.patients.length} patients</p>
+                    ${report.patients.length > 0 ? `
+                        <div style="max-height: 200px; overflow-y: auto;">
+                            ${report.patients.map(p => `
+                                <div class="queue-item mb-1">
+                                    <small><strong>${p.first_name} ${p.last_name}</strong> (${p.age}y, ${p.gender}) - ${getStatusBadge(p.current_status)}</small>
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : '<p>No patients</p>'}
+                </div>
+
+                <div class="mb-3">
+                    <h3 style="font-size: 1.2rem;">Prescription Details</h3>
+                    <p><strong>Total:</strong> ${report.prescriptions.length} prescriptions</p>
+                    ${report.prescriptions.length > 0 ? `
+                        <div style="max-height: 200px; overflow-y: auto;">
+                            ${report.prescriptions.map(p => `
+                                <div class="queue-item mb-1">
+                                    <small><strong>${p.patient_name}</strong> - Dr. ${p.doctor_name}<br>
+                                    Diagnosis: ${p.diagnosis} | Medicines: ${p.medicine_count}</small>
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : '<p>No prescriptions</p>'}
+                </div>
+            `;
+
+            modal.classList.remove('hidden');
+            modal.style.display = 'flex';
+        }
+
+        // Close report modal
+        function closeReportModal() {
+            const modal = document.getElementById('reportModal');
+            modal.classList.add('hidden');
+            modal.style.display = 'none';
+        }
+
+        // Initial load
+        loadDashboardStats();
+        loadConfiguration();
+
+        // Auto-refresh every 10 seconds
+        setupAutoRefresh(() => {
+            loadDashboardStats();
+        }, 10000);
+    </script>
+</body>
+</html>

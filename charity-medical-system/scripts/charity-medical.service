@@ -1,0 +1,33 @@
+[Unit]
+Description=Charity Medical Screening System
+After=network.target
+
+[Service]
+Type=notify
+User=charity-medical
+Group=charity-medical
+WorkingDirectory=/var/www/charity-medical
+Environment="PATH=/var/www/charity-medical/venv/bin"
+EnvironmentFile=/var/www/charity-medical/.env
+
+# Gunicorn configuration
+ExecStart=/var/www/charity-medical/venv/bin/gunicorn \
+    --bind 127.0.0.1:5000 \
+    --workers 3 \
+    --threads 2 \
+    --timeout 60 \
+    --access-logfile /var/log/charity-medical/access.log \
+    --error-logfile /var/log/charity-medical/error.log \
+    --log-level info \
+    app:app
+
+# Restart policy
+Restart=always
+RestartSec=10
+
+# Security
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
